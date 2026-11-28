@@ -49,35 +49,178 @@ function BT.RenameSet(i, name)
     BT.Notify("data")
 end
 
+local function Copy(t)
+    if type(t) ~= "table" then return t end
+    local c = {}
+    for k, v in pairs(t) do c[k] = Copy(v) end
+    return c
+end
+
 function BT.DuplicateSet(i)
     local set = BT.char.sets[i]
     if not set then return end
-    local copy = { name = UniqueName(set.name .. " (copy)"), slots = {} }
-    for slotId, list in pairs(set.slots) do
-        local l = {}
-        for _, e in ipairs(list) do
-            local ne = { id = e.id, got = e.got }
-            if e.src then ne.src = { t = e.src.t, d = e.src.d, b = e.src.b } end
-            l[#l + 1] = ne
-        end
-        copy.slots[slotId] = l
-    end
+    local copy = Copy(set)
+    copy.name = UniqueName(set.name .. " (copy)")
     table.insert(BT.char.sets, copy)
     BT.char.active = #BT.char.sets
     BT.Notify("data")
 end
 
 ------------------------------------------------------------------------
+-- Encantamientos por ranura: hasta 3 en orden (el primero es el BiS), por set.
+--   set.enchants[slotId] = { spellID, spellID, ... }   set.enchApplied[slotId] = true
+------------------------------------------------------------------------
+BT.MAX_ENCHANTS = 3
+
+local enchantBySpell
+function BT.EnchantInfo(spell)
+    if not enchantBySpell then
+        enchantBySpell = {}
+        for _, e in ipairs(BT.ENCHANTS or {}) do enchantBySpell[e.spell] = e end
+    end
+    return enchantBySpell[spell]
+end
+
+-- Nombre del encantamiento en el idioma del juego (por su hechizo); si no, el de los datos.
+function BT.EnchantName(spell)
+    local n
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, v = pcall(C_Spell.GetSpellName, spell)
+        if ok then n = v end
+    elseif GetSpellInfo then
+        local ok, v = pcall(GetSpellInfo, spell)
+        if ok then n = v end
+    end
+    if type(n) == "string" and n ~= "" then return n end
+    local e = BT.EnchantInfo(spell)
+    return e and e.name or ("Enchant " .. spell)
+end
+
+-- Encantamientos posibles para una ranura, los mejores primero.
+function BT.EnchantsForSlot(slotId)
+    local out = {}
+    for _, e in ipairs(BT.ENCHANTS or {}) do
+        for _, s in ipairs(e.slots) do
+            if s == slotId then
+                out[#out + 1] = e
+                break
+            end
+        end
+    end
+    return out
+end
+
+function BT.SlotEnchants(slotId, set)
+    set = set or BT.ActiveSet()
+    return (set.enchants and set.enchants[slotId]) or {}
+end
+
+function BT.AddEnchant(slotId, spell)
+    local set = BT.ActiveSet()
+    set.enchants = set.enchants or {}
+    local list = set.enchants[slotId] or {}
+    for _, s in ipairs(list) do
+        if s == spell then return false, "That enchant is already in the list." end
+    end
+    if #list >= BT.MAX_ENCHANTS then
+        return false, "This slot already has " .. BT.MAX_ENCHANTS .. " enchants."
+    end
+    list[#list + 1] = spell
+    set.enchants[slotId] = list
+    BT.Notify("data")
+    return true
+end
+
+function BT.RemoveEnchant(slotId, index)
+    local set = BT.ActiveSet()
+    local list = set.enchants and set.enchants[slotId]
+    if list and list[index] then
+        table.remove(list, index)
+        if index == 1 and set.enchApplied then set.enchApplied[slotId] = nil end
+        if #list == 0 then set.enchants[slotId] = nil end
+        BT.Notify("data")
+    end
+end
+
+function BT.MoveEnchant(slotId, index, delta)
+    local list = BT.ActiveSet().enchants and BT.ActiveSet().enchants[slotId]
+    local to = index + delta
+    if not list or not list[index] or not list[to] then return end
+    list[index], list[to] = list[to], list[index]
+    BT.Notify("data")
+end
+
+-- "Ya lo llevo puesto": se marca a mano (el juego no permite comprobarlo con fiabilidad).
+function BT.SetEnchantApplied(slotId, v)
+    local set = BT.ActiveSet()
+    set.enchApplied = set.enchApplied or {}
+    set.enchApplied[slotId] = v and true or nil
+    BT.Notify("data")
+end
+
+function BT.EnchantApplied(slotId, set)
+    set = set or BT.ActiveSet()
+    return set.enchApplied and set.enchApplied[slotId] or false
+end
+
+------------------------------------------------------------------------
+-- Consumibles por set: lista de { id = itemID, qty = cuántos quieres llevar }.
+------------------------------------------------------------------------
+function BT.Consumables(set)
+    set = set or BT.ActiveSet()
+    set.consumables = set.consumables or {}
+    return set.consumables
+end
+
+function BT.AddConsumable(id, qty)
+    if not id then return false, "I don't recognise that item." end
+    local _, _, _, _, _, class = BT.InstantInfo(id)
+    if class and class ~= 0 then return false, "That is not a consumable." end
+    local list = BT.Consumables()
+    for _, c in ipairs(list) do
+        if c.id == id then return false, "That consumable is already in the list." end
+    end
+    list[#list + 1] = { id = id, qty = qty or 1 }
+    BT.ItemInfo(id)
+    BT.Notify("data")
+    return true
+end
+
+function BT.RemoveConsumable(index)
+    local list = BT.Consumables()
+    if list[index] then
+        table.remove(list, index)
+        BT.Notify("data")
+    end
+end
+
+function BT.SetConsumableQty(index, qty)
+    local c = BT.Consumables()[index]
+    if c then
+        c.qty = math.max(1, math.min(999, math.floor(tonumber(qty) or 1)))
+        BT.Notify("data")
+    end
+end
+
+-- Cuántos tienes (bolsas + banco).
+function BT.OwnedCount(id)
+    local fn = (C_Item and C_Item.GetItemCount) or GetItemCount
+    if not fn then return 0 end
+    local ok, n = pcall(fn, id, true)
+    return ok and n or 0
+end
+
+------------------------------------------------------------------------
 -- Compartir un set como una línea de texto (para pasárselo a un amigo):
---   FBWSET1~Nombre del set~1:16693;3:16695,16700@t=dungeon@fdj=Scholomance;...
+--   FBWSET1~Nombre~1:16693;3:16695,16700@t=dungeon@fdj=Scholomance~E~16:20034,23799~C~13510*3,13452*10
 -- Ranura:objetos (el primero es el BiS). Cada objeto puede llevar su origen con IDs
--- (no depende del idioma); los nombres guardados van solo como respaldo.
+-- (no depende del idioma). Tras ~E~ van los encantamientos por ranura y tras ~C~ los consumibles.
 ------------------------------------------------------------------------
 local SET_HEADER = "FBWSET1"
 local SRC_KEYS = { "t", "inst", "boss", "q", "fdj", "fdjBoss", "area", "wing", "map", "npc", "skill", "d", "b" }
 
 local function Safe(v)
-    return (tostring(v):gsub("[~;,@=:|\r\n]", " "))
+    return (tostring(v):gsub("[~;,@=:|*\r\n]", " "))
 end
 
 function BT.ExportSet(i)
@@ -101,14 +244,27 @@ function BT.ExportSet(i)
             parts[#parts + 1] = s.id .. ":" .. table.concat(items, ",")
         end
     end
-    return SET_HEADER .. "~" .. Safe(set.name) .. "~" .. table.concat(parts, ";")
+    local out = SET_HEADER .. "~" .. Safe(set.name) .. "~" .. table.concat(parts, ";")
+    local ench = {}
+    for _, s in ipairs(BT.SLOTS) do
+        local list = set.enchants and set.enchants[s.id]
+        if list and #list > 0 then ench[#ench + 1] = s.id .. ":" .. table.concat(list, ",") end
+    end
+    if #ench > 0 then out = out .. "~E~" .. table.concat(ench, ";") end
+    local cons = {}
+    for _, c in ipairs(set.consumables or {}) do cons[#cons + 1] = c.id .. "*" .. (c.qty or 1) end
+    if #cons > 0 then out = out .. "~C~" .. table.concat(cons, ",") end
+    return out
 end
 
--- Crea un set nuevo con lo importado. Devuelve (nombre, objetos) o nil + motivo.
+-- Crea un set nuevo con lo importado. Devuelve (nombre, elementos) o nil + motivo.
 function BT.ImportSet(text)
     text = strtrim(tostring(text or ""))
-    local name, body = text:match(SET_HEADER .. "~([^~]*)~(.*)$")
+    local name, rest = text:match(SET_HEADER .. "~([^~]*)~(.*)$")
     if not name then return nil, "This is not a Forever BiS Wishlist set (it should start with " .. SET_HEADER .. ")." end
+    local body = rest:match("^(.-)~[EC]~") or rest
+    local enchStr = rest:match("~E~([^~]*)")
+    local consStr = rest:match("~C~([^~]*)")
     local set = { name = UniqueName(name ~= "" and name or "Imported set"), slots = {} }
     local count = 0
     for slotStr, itemsStr in body:gmatch("(%d+):([^;]+)") do
@@ -131,6 +287,25 @@ function BT.ImportSet(text)
             end
             if #list > 0 then set.slots[slotId] = list end
         end
+    end
+    for slotStr, spells in (enchStr or ""):gmatch("(%d+):([%d,]+)") do
+        local slotId = tonumber(slotStr)
+        if BT.SLOT[slotId] then
+            local list = {}
+            for sp in spells:gmatch("%d+") do
+                if #list < BT.MAX_ENCHANTS then list[#list + 1] = tonumber(sp) end
+            end
+            if #list > 0 then
+                set.enchants = set.enchants or {}
+                set.enchants[slotId] = list
+                count = count + #list
+            end
+        end
+    end
+    for id, qty in (consStr or ""):gmatch("(%d+)%*(%d+)") do
+        set.consumables = set.consumables or {}
+        set.consumables[#set.consumables + 1] = { id = tonumber(id), qty = tonumber(qty) }
+        count = count + 1
     end
     if count == 0 then return nil, "No items found in that text." end
     table.insert(BT.char.sets, set)

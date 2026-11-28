@@ -16,6 +16,8 @@ Plan the gear you want for every slot, see at a glance where each piece comes fr
 - **Journal.** Pick a dungeon or raid and see everything that drops there in one list, with the boss next to each item. Filter by the selected slot and add an item with one click.
 - **Search the whole game.** Search any equippable item by name: dungeon loot, world drops, vendor items, quest rewards and crafted gear. The list comes from the game client's own item database.
 - **Where it comes from.** Every item shows its source: dungeon or raid and boss, quest, vendor and zone, profession, or Auction House. Crafted items say whether they bind when picked up (you must craft it yourself) or when equipped (you can also buy it).
+- **Enchants per slot.** Pick the best enchant for each slot and up to two alternatives, with the reagents each one needs, and mark it as applied once it is on your gear.
+- **Consumables.** Build your list of flasks, elixirs, potions, food, drinks, weapon oils and stones for a raid or dungeon, set how many you want to bring, and see how many you already have in your bags and bank.
 - **Progress.** How many BiS pieces you have and which are missing, grouped by where to get them: which dungeons to run and which bosses to kill.
 - **Tooltips.** Items from your sets are marked in every tooltip, with the slot, the set, and whether you already have the item or where to get it.
 - **Drop alert.** A popup and a sound when one of your BiS items shows up in a loot window or a roll.
@@ -63,6 +65,7 @@ Item sources are shared by ID, so a friend playing in another language sees them
 
 | Source | What it provides |
 | --- | --- |
+| **Bundled enchant data** | Every Enchanting recipe, sorted by slot, with its reagents. Also generated from NorgannonDB. |
 | **Bundled dungeon data** | 41 dungeons and raids: their bosses, boss loot, trash drops and dungeon quest rewards, including all of WoW Forever's new dungeons. Generated from [NorgannonDB](https://github.com/zmarotrix/NorgannonDB) (GPL-3.0). See [NOTICE.md](NOTICE.md) for credits. |
 | The game client | Every equippable item, with its slot, quality and binding. Recipe items tell which profession crafts what. |
 | What you play | Boss loot you open, quest rewards you see, vendors you visit, your professions' recipes, and items from your sets that you see on the Auction House. All of it is stored by ID. |

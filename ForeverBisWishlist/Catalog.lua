@@ -23,6 +23,7 @@ local RECIPE_CLASS = 9
 local RECIPE_SKIP = { [5] = true, [7] = true, [8] = true, [9] = true }
 
 local ids = {}
+local consumables = {}   -- objetos consumibles (clase 0): pociones, frascos, comida, aceites...
 local recipes = {}       -- { id, sub } de los objetos de receta
 local queue = {}         -- orden de carga de nombres: primero recetas, luego equipables
 local lower = {}         -- id -> nombre en minúsculas, cuando ya se conoce
@@ -40,6 +41,8 @@ runner:SetScript("OnUpdate", function(self, elapsed)
             local _, _, _, loc, _, class, sub = Instant(id)
             if loc and BT.EQUIP[loc] then
                 ids[#ids + 1] = id
+            elseif class == 0 then
+                consumables[#consumables + 1] = id
             elseif class == RECIPE_CLASS and sub and not RECIPE_SKIP[sub] then
                 recipes[#recipes + 1] = { id = id, sub = sub }
             end
@@ -49,6 +52,7 @@ runner:SetScript("OnUpdate", function(self, elapsed)
             scanned = true
             for _, r in ipairs(recipes) do queue[#queue + 1] = r.id end
             for _, id in ipairs(ids) do queue[#queue + 1] = id end
+            for _, id in ipairs(consumables) do queue[#queue + 1] = id end
             BT.Notify("items")
         end
         return
@@ -168,6 +172,31 @@ function C.Search(text, max, skip)
     table.sort(out, function(a, b) return a.ilvl > b.ilvl end)
     local res = {}
     for i = 1, math.min(#out, max or 60) do res[i] = out[i].id end
+    return res
+end
+
+-- Busca consumibles por nombre (los de más nivel primero).
+function C.SearchConsumables(text, max)
+    local out = {}
+    text = strlower(strtrim(text or ""))
+    if #text < 2 then return out end
+    for _, id in ipairs(consumables) do
+        local n = lower[id]
+        if not n then
+            local name = NameOf(id)
+            if name then
+                n = strlower(name)
+                lower[id] = n
+            end
+        end
+        if n and n:find(text, 1, true) then
+            local _, _, _, ilvl = Info(id)
+            out[#out + 1] = { id = id, ilvl = ilvl or 0 }
+        end
+    end
+    table.sort(out, function(a, b) return a.ilvl > b.ilvl end)
+    local res = {}
+    for i = 1, math.min(#out, max or 40) do res[i] = out[i].id end
     return res
 end
 

@@ -4,7 +4,8 @@ Forever BiS Wishlist is free software under the **GNU General Public License v3.
 
 ## Bundled data
 
-`ForeverBisWishlist/Data/Instances.lua` (dungeons and raids, their bosses, boss loot and dungeon quest rewards) is generated from
+`ForeverBisWishlist/Data/Instances.lua` (dungeons and raids, their bosses, boss loot and dungeon quest rewards) and
+`ForeverBisWishlist/Data/Enchants.lua` (Enchanting recipes per equipment slot and their reagents) are generated from
 **[NorgannonDB](https://github.com/zmarotrix/NorgannonDB)** 1.9 (GPL-3.0), compiled by Maro.
 
 NorgannonDB credits the following sources, and those credits are reproduced here:

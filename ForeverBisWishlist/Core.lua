@@ -156,6 +156,12 @@ function BT.Hex(r, g, b)
     return string.format("|cff%02x%02x%02x", c(r), c(g), c(b))
 end
 
+-- id, tipo, subtipo, equipLoc, icono, classID, subclassID (de la base de datos local, sin servidor)
+function BT.InstantInfo(id)
+    if not GetItemInfoInstantFn or not id then return nil end
+    return GetItemInfoInstantFn(id)
+end
+
 function BT.InstantEquipLoc(id)
     if not GetItemInfoInstantFn then return nil end
     local _, _, _, equipLoc = GetItemInfoInstantFn(id)

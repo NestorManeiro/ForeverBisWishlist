@@ -683,6 +683,8 @@ local function OpenJournalForSlot()
     UI.SetTab("journal")
 end
 
+local BuildEnchantView, RefreshEnchantView, ev
+
 local function BuildEditor(parent)
     ed = CreateFrame("Frame", nil, parent)
     ed:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -34)
@@ -695,7 +697,7 @@ local function BuildEditor(parent)
     ed.title:SetPoint("TOPLEFT", ed.icon, "TOPRIGHT", 6, 0)
     ed.sub = Text(ed, "GameFontNormalSmall", MUTED)
     ed.sub:SetPoint("TOPLEFT", ed.title, "BOTTOMLEFT", 0, -3)
-    ed.sub:SetPoint("RIGHT", ed, "RIGHT", -150, 0)
+    ed.sub:SetPoint("RIGHT", ed, "RIGHT", -250, 0)
     ed.sub:SetJustifyH("LEFT")
     ed.sub:SetWordWrap(true)
     ed.sub:SetSpacing(2)
@@ -703,6 +705,13 @@ local function BuildEditor(parent)
     local pick = RedButton(ed, 140, 24, "Find items")
     pick:SetPoint("TOPRIGHT", 0, -4)
     pick:SetScript("OnClick", OpenJournalForSlot)
+    ed.pick = pick
+    ed.enchBtn = RedButton(ed, 96, 24, "Enchants")
+    ed.enchBtn:SetPoint("RIGHT", pick, "LEFT", -4, 0)
+    ed.enchBtn:SetScript("OnClick", function()
+        UI.enchMode = not UI.enchMode
+        UI.RefreshEditor()
+    end)
 
     -- Estado vacío: qué hacer cuando la ranura no tiene nada.
     ed.empty = CreateFrame("Frame", nil, ed)
@@ -730,12 +739,14 @@ local function BuildEditor(parent)
     local add = RedButton(ed, 70, 22, "Add")
     add:SetPoint("LEFT", UI.addBox, "RIGHT", 4, 0)
     add:SetScript("OnClick", DoAdd)
+    ed.footer = { addLabel, UI.addBox, add }
 
     ed:EnableMouse(true)
     ed:SetScript("OnReceiveDrag", function() AddFromCursor(selected) end)
     ed:SetScript("OnMouseUp", function() AddFromCursor(selected) end)
 
     for i = 1, BT.MAX_PER_SLOT do MakeRow(i) end
+    BuildEnchantView(ed)
 end
 
 function UI.RefreshEditor()
@@ -746,8 +757,27 @@ function UI.RefreshEditor()
     ed.icon:SetTexture(b and b.emptyTex or QUESTION)
     local list = BT.ActiveSet().slots[selected]
     local n = list and #list or 0
-    ed.sub:SetText(n == 0 and "What you want to get for this slot"
-        or ("The first is your BiS; the rest are alternatives (" .. n .. " of " .. BT.MAX_PER_SLOT .. ")"))
+    local canEnchant = #BT.EnchantsForSlot(selected) > 0
+    local enchMode = UI.enchMode and canEnchant
+    ed.enchBtn:SetShown(canEnchant)
+    ed.enchBtn:SetText(enchMode and "Items" or "Enchants")
+    local sub = n == 0 and "What you want to get for this slot"
+        or ("The first is your BiS; the rest are alternatives (" .. n .. " of " .. BT.MAX_PER_SLOT .. ")")
+    local ench = BT.SlotEnchants(selected)[1]
+    if ench then
+        sub = sub .. "\nEnchant: " .. C("good", BT.EnchantName(ench))
+            .. (BT.EnchantApplied(selected) and C("grey", " (applied)") or "")
+    end
+    if enchMode then sub = "Pick the enchant you want here and up to two alternatives." end
+    ed.sub:SetText(sub)
+    ev:SetShown(enchMode)
+    for _, f in ipairs(ed.footer) do f:SetShown(not enchMode) end
+    if enchMode then
+        ed.empty:Hide()
+        for i = 1, BT.MAX_PER_SLOT do if rows[i] then rows[i]:Hide() end end
+        RefreshEnchantView()
+        return
+    end
     ed.empty:SetShown(n == 0)
     ed.empty.text:SetText("Press \"Find items\" to choose what you want for your " .. strlower(def.name)
         .. " (dungeons, raids, quests or any item in the game), or drag one here from your bags.")
@@ -796,7 +826,13 @@ local function ListRow(parent)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnEnter", function(self)
         if self.card then CardColors(self, true) end
-        if self.itemID then ItemTooltip(self, self.itemID) end
+        if self.itemID then
+            ItemTooltip(self, self.itemID)
+        elseif self.spellID then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetSpellByID(self.spellID)
+            GameTooltip:Show()
+        end
     end)
     r:SetScript("OnLeave", function(self)
         if self.card then CardColors(self, false) end
@@ -827,6 +863,7 @@ local function ListWriter(child, pool)
         r:SetHeight(height)
         r:Show()
         r.itemID, r.onClick = itemID, onClick
+        r.spellID = nil
         r:EnableMouse(card)
         if card then
             CardColors(r, false)
@@ -901,6 +938,339 @@ local function ItemLabel(id, alt, altQ)
 end
 
 ------------------------------------------------------------------------
+-- Pestaña Ranura, vista de encantamientos: hasta 3 en orden (el primero es el BiS) y la lista
+-- de los posibles para esa ranura.
+------------------------------------------------------------------------
+local evChild
+local evPool, evCards = {}, {}
+
+-- "4x Large Brilliant Shard, 2x Righteous Orb" (nombres del juego, en el idioma del jugador)
+local function ReagentText(e)
+    if not e or not e.reagents or #e.reagents == 0 then return "" end
+    local parts = {}
+    for _, r in ipairs(e.reagents) do
+        local name = BT.ItemInfo(r[1])
+        parts[#parts + 1] = r[2] .. "x " .. (name or ("item " .. r[1]))
+    end
+    return table.concat(parts, ", ")
+end
+UI.ReagentText = ReagentText
+
+local function MakeEnchantCard(i)
+    local c = CreateFrame("Frame", nil, ev, TMPL)
+    c:SetHeight(48)
+    c:SetPoint("TOPLEFT", 0, -(22 + (i - 1) * 52))
+    c:SetPoint("RIGHT", ev, "RIGHT", 0, 0)
+    Backdrop(c, TIP_BG, TIP_EDGE, 10, 3, { 1, 1, 1, 0.04 }, { 0.42, 0.34, 0.2, 0.9 })
+    c.rank = Text(c, "GameFontNormalSmall")
+    c.rank:SetPoint("TOPLEFT", 10, -8)
+    c.name = Text(c, "GameFontNormal", { 0.3, 1, 0.3 })
+    c.name:SetPoint("LEFT", c.rank, "RIGHT", 6, 0)
+    c.name:SetPoint("RIGHT", c, "RIGHT", -70, 0)
+    c.name:SetJustifyH("LEFT")
+    c.name:SetWordWrap(false)
+    c.reag = Text(c, "GameFontNormalSmall", MUTED)
+    c.reag:SetPoint("TOPLEFT", 10, -28)
+    c.reag:SetPoint("RIGHT", c, "RIGHT", -110, 0)
+    c.reag:SetJustifyH("LEFT")
+    c.reag:SetWordWrap(false)
+    c.applied = Check(c, "")
+    c.applied:SetSize(20, 20)
+    c.applied:SetPoint("BOTTOMRIGHT", -34, 4)
+    c.applied.label:ClearAllPoints()
+    c.applied.label:SetPoint("RIGHT", c.applied, "LEFT", -2, 1)
+    c.applied.label:SetFontObject("GameFontNormalSmall")
+    Ink(c.applied.label, MUTED)
+    c.applied.label:SetText("Applied")
+    c.applied:SetScript("OnClick", function(self) BT.SetEnchantApplied(selected, self:GetChecked()) end)
+    c.up = CreateFrame("Button", nil, c)
+    c.up:SetSize(20, 20)
+    c.up:SetPoint("TOPRIGHT", -34, -3)
+    c.up:SetNormalTexture("Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Up")
+    c.up:SetPushedTexture("Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Down")
+    c.up:SetHighlightTexture("Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Highlight")
+    c.up:SetScript("OnClick", function() BT.MoveEnchant(selected, i, -1) end)
+    c.down = CreateFrame("Button", nil, c)
+    c.down:SetSize(20, 20)
+    c.down:SetPoint("TOPRIGHT", -54, -3)
+    c.down:SetNormalTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
+    c.down:SetPushedTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Down")
+    c.down:SetHighlightTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Highlight")
+    c.down:SetScript("OnClick", function() BT.MoveEnchant(selected, i, 1) end)
+    c.remove = CreateFrame("Button", nil, c, "UIPanelCloseButton")
+    c.remove:SetSize(24, 24)
+    c.remove:SetPoint("RIGHT", -4, 0)
+    c.remove:SetScript("OnClick", function() BT.RemoveEnchant(selected, i) end)
+    c:EnableMouse(true)
+    c:SetScript("OnEnter", function(self)
+        if self.spell then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetSpellByID(self.spell)
+            GameTooltip:Show()
+        end
+    end)
+    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    evCards[i] = c
+    return c
+end
+
+BuildEnchantView = function(parent)
+    ev = CreateFrame("Frame", nil, parent)
+    ev:SetPoint("TOPLEFT", 0, -60)
+    ev:SetPoint("BOTTOMRIGHT", 0, 0)
+    ev:Hide()
+    ev.h1 = Text(ev, "GameFontNormal", TITLE)
+    ev.h1:SetPoint("TOPLEFT", 2, -2)
+    ev.h1:SetText("Your enchants (best first)")
+    ev.none = Text(ev, "GameFontNormalSmall", MUTED)
+    ev.none:SetPoint("TOPLEFT", 4, -26)
+    ev.none:SetText("None yet: pick one from the list below.")
+    for i = 1, BT.MAX_ENCHANTS do MakeEnchantCard(i) end
+    ev.h2 = Text(ev, "GameFontNormal", TITLE)
+    ev.h2:SetPoint("TOPLEFT", 2, -184)
+    ev.h2:SetText("Available enchants")
+    evChild = ScrollList(ev, "BisTomeEnchantScroll", -204)
+end
+
+RefreshEnchantView = function()
+    local list = BT.SlotEnchants(selected)
+    ev.none:SetShown(#list == 0)
+    for i = 1, BT.MAX_ENCHANTS do
+        local c = evCards[i]
+        local spell = list[i]
+        c.spell = spell
+        if spell then
+            c:Show()
+            c.rank:SetText(i == 1 and (BT.STAR .. " " .. C("gold", "BiS")) or C("alt", "#" .. i))
+            c.name:SetText(BT.EnchantName(spell))
+            c.reag:SetText(ReagentText(BT.EnchantInfo(spell)))
+            c.applied:SetShown(i == 1)
+            c.applied:SetChecked(BT.EnchantApplied(selected) and true or false)
+            c.up:SetShown(i > 1)
+            c.down:SetShown(i < #list)
+        else
+            c:Hide()
+        end
+    end
+    local pos = {}
+    for i, s in ipairs(list) do pos[s] = i end
+    local w = ListWriter(evChild, evPool)
+    for _, e in ipairs(BT.EnchantsForSlot(selected)) do
+        local p = pos[e.spell]
+        local right = p and ((p == 1) and (BT.STAR .. " " .. C("gold", "BiS")) or C("alt", "#" .. p))
+            or C("grey", "Skill " .. e.skill)
+        local r = w.row(26, C("good", BT.EnchantName(e.spell)), right, function()
+            if p then return end
+            local _, msg = BT.AddEnchant(selected, e.spell)
+            if msg then BT.Print(msg) end
+        end, nil, nil, 8)
+        r.spellID = e.spell
+        r.arrow:Hide()
+    end
+    w.finish()
+end
+
+------------------------------------------------------------------------
+-- Pestaña Consumibles: lo que quieres llevar (frascos, pociones, comida, aceites...),
+-- cuántos y cuántos tienes ya. Por set, para tener una lista por banda o mazmorra.
+------------------------------------------------------------------------
+local cs, csChild, csResults
+local csRows, csResPool = {}, {}
+
+-- Orden de los grupos (subclase de consumible del juego) y nombre de respaldo.
+local CONS_ORDER = { 3, 2, 1, 5, 6, 4, 7, 8, 0 }
+local CONS_NAMES = { [0] = "Consumables", [1] = "Potions", [2] = "Elixirs", [3] = "Flasks", [4] = "Scrolls",
+    [5] = "Food & Drink", [6] = "Item Enhancements", [7] = "Bandages", [8] = "Other" }
+
+local function ConsGroupName(sub)
+    local GetSub = (C_Item and C_Item.GetItemSubClassInfo) or GetItemSubClassInfo
+    local n = GetSub and GetSub(0, sub)
+    return (type(n) == "string" and n ~= "") and n or CONS_NAMES[sub] or CONS_NAMES[0]
+end
+
+local function ConsAdd(id)
+    local _, msg = BT.AddConsumable(id)
+    if msg then BT.Print(msg) end
+end
+
+local function ConsFromCursor()
+    local ctype, id = GetCursorInfo()
+    if ctype ~= "item" then return false end
+    ClearCursor()
+    ConsAdd(id)
+    return true
+end
+
+local function MakeConsRow(n)
+    local r = CreateFrame("Frame", nil, csChild, TMPL)
+    Backdrop(r, TIP_BG, TIP_EDGE, 10, 3, { 1, 1, 1, 0.035 }, { 0.42, 0.34, 0.2, 0.9 })
+    r.iconBtn = CreateFrame("Button", nil, r, TMPL)
+    r.iconBtn:SetSize(28, 28)
+    r.iconBtn:SetPoint("LEFT", 6, 0)
+    Backdrop(r.iconBtn, nil, TIP_EDGE, 8, 2, nil, EDGE)
+    r.icon = r.iconBtn:CreateTexture(nil, "ARTWORK")
+    r.icon:SetPoint("TOPLEFT", 3, -3)
+    r.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    r.iconBtn:SetScript("OnEnter", function(self) if r.id then ItemTooltip(self, r.id) end end)
+    r.iconBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r.name = Text(r, "GameFontNormal")
+    r.name:SetPoint("LEFT", 42, 0)
+    r.name:SetPoint("RIGHT", r, "RIGHT", -170, 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r.count = Text(r, "GameFontNormalSmall")
+    r.count:SetPoint("RIGHT", r, "RIGHT", -88, 0)
+    r.count:SetJustifyH("RIGHT")
+    r.minus = RedButton(r, 22, 20, "-")
+    r.minus:SetPoint("RIGHT", r, "RIGHT", -58, 0)
+    r.minus:SetScript("OnClick", function()
+        local step = IsShiftKeyDown() and 5 or 1
+        BT.SetConsumableQty(r.index, (r.qty or 1) - step)
+    end)
+    r.plus = RedButton(r, 22, 20, "+")
+    r.plus:SetPoint("LEFT", r.minus, "RIGHT", 2, 0)
+    r.plus:SetScript("OnClick", function()
+        local step = IsShiftKeyDown() and 5 or 1
+        BT.SetConsumableQty(r.index, (r.qty or 1) + step)
+    end)
+    r.remove = CreateFrame("Button", nil, r, "UIPanelCloseButton")
+    r.remove:SetSize(22, 22)
+    r.remove:SetPoint("RIGHT", -3, 0)
+    r.remove:SetScript("OnClick", function() BT.RemoveConsumable(r.index) end)
+    r.header = Text(r, "GameFontNormal", TITLE)
+    r.header:SetPoint("LEFT", 10, 0)
+    csRows[n] = r
+    return r
+end
+
+function UI.RefreshConsumables()
+    if not cs then return end
+    local query = strtrim(cs.search:GetText() or "")
+    local searching = #query >= 2
+    csChild:GetParent():SetShown(not searching)
+    csResults:GetParent():SetShown(searching)
+    if searching then
+        BT.Catalog.Start()
+        local w = ListWriter(csResults, csResPool)
+        local hits = BT.Catalog.SearchConsumables(query, 60)
+        for _, id in ipairs(hits) do
+            local _, _, _, icon = BT.ItemInfo(id)
+            local r = w.row(30, ItemLabel(id), C("grey", "have " .. BT.OwnedCount(id)), function() ConsAdd(id) end,
+                id, icon or QUESTION, 6)
+            r.arrow:Hide()
+        end
+        w.finish()
+        local scanned = BT.Catalog.Progress()
+        cs.note:SetText(#hits == 0 and (scanned and "Nothing found yet. Names load in the background the first time."
+            or "Preparing the game's item list...") or "Click one to add it to your list.")
+        if BT.Catalog.Busy() and not cs.retry then
+            cs.retry = true
+            BT.After(2, function()
+                cs.retry = false
+                if cs:IsVisible() then UI.RefreshConsumables() end
+            end)
+        end
+        return
+    end
+
+    local list = BT.Consumables()
+    cs.note:SetText(#list == 0 and "Nothing here yet. Search above, drag a consumable from your bags or Shift-click its link."
+        or "How many you want to bring and how many you have (bags + bank). Shift-click +/- for 5.")
+    local groups = {}
+    for i, c in ipairs(list) do
+        local _, _, _, _, _, class, sub = BT.InstantInfo(c.id)
+        sub = (class == 0 and sub) or 0
+        groups[sub] = groups[sub] or {}
+        table.insert(groups[sub], i)
+    end
+    local y, n = 2, 0
+    local function nextRow(h)
+        n = n + 1
+        local r = csRows[n] or MakeConsRow(n)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", csChild, "TOPLEFT", 4, -y)
+        r:SetPoint("TOPRIGHT", csChild, "TOPRIGHT", -4, -y)
+        r:SetHeight(h)
+        r:Show()
+        y = y + h + 3
+        return r
+    end
+    local function setHeader(r, on)
+        r.header:SetShown(on)
+        for _, f in ipairs({ r.iconBtn, r.name, r.count, r.minus, r.plus, r.remove }) do f:SetShown(not on) end
+        if on then
+            r:SetBackdropColor(0.22, 0.15, 0.08, 0.95)
+            r:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], EDGE[4])
+        else
+            r:SetBackdropColor(1, 1, 1, 0.035)
+            r:SetBackdropBorderColor(0.42, 0.34, 0.2, 0.9)
+        end
+    end
+    for _, sub in ipairs(CONS_ORDER) do
+        local g = groups[sub]
+        if g then
+            y = y + 4
+            local h = nextRow(24)
+            setHeader(h, true)
+            h.header:SetText(ConsGroupName(sub))
+            for _, idx in ipairs(g) do
+                local c = list[idx]
+                local r = nextRow(36)
+                setHeader(r, false)
+                r.index, r.id, r.qty = idx, c.id, c.qty or 1
+                local _, _, q, icon = BT.ItemInfo(c.id)
+                r.icon:SetTexture(icon or QUESTION)
+                r.iconBtn:SetBackdropBorderColor(BT.QColor(q))
+                r.name:SetText(ItemLabel(c.id))
+                local have = BT.OwnedCount(c.id)
+                r.count:SetText((have >= r.qty and C("good", "have " .. have) or C("bad", "have " .. have))
+                    .. C("grey", " / " .. r.qty))
+            end
+        end
+    end
+    for k = n + 1, #csRows do csRows[k]:Hide() end
+    csChild:SetHeight(math.max(y, 10))
+end
+
+local function BuildConsumables(parent)
+    cs = CreateFrame("Frame", nil, parent)
+    cs:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -34)
+    cs:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -8, 6)
+    local title = Text(cs, "GameFontNormalLarge", TITLE)
+    title:SetPoint("TOPLEFT", 2, -2)
+    title:SetText("Consumables")
+    cs.search = Edit(cs, 200, 22, "Search consumables...")
+    cs.search:SetPoint("TOPRIGHT", 0, -2)
+    local pending = false
+    cs.search:HookScript("OnTextChanged", function(_, user)
+        if not user or pending then return end
+        pending = true
+        BT.After(0.3, function()
+            pending = false
+            UI.RefreshConsumables()
+        end)
+    end)
+    cs.search:SetScript("OnEscapePressed", function(self)
+        self:SetText("")
+        self:ClearFocus()
+        UI.RefreshConsumables()
+    end)
+    cs.note = Text(cs, "GameFontNormalSmall", MUTED)
+    cs.note:SetPoint("TOPLEFT", 2, -30)
+    cs.note:SetWidth(410)
+    cs.note:SetJustifyH("LEFT")
+    csChild = ScrollList(cs, "BisTomeConsScroll", -52)
+    csResults = ScrollList(cs, "BisTomeConsSearchScroll", -52)
+    cs:EnableMouse(true)
+    cs:SetScript("OnReceiveDrag", ConsFromCursor)
+    cs:SetScript("OnMouseUp", ConsFromCursor)
+    csChild:EnableMouse(true)
+    csChild:SetScript("OnReceiveDrag", ConsFromCursor)
+    UI.consSearch = cs.search
+end
+
+------------------------------------------------------------------------
 -- Pestaña Progreso
 ------------------------------------------------------------------------
 local ppool, pchild = {}, nil
@@ -965,6 +1335,41 @@ function UI.RefreshProgress()
     if #res.owned > 0 then
         w.header("Obtained — " .. #res.owned, { 0.1, 0.4, 0.1 })
         for _, rec in ipairs(res.owned) do itemRow(rec, 8) end
+    end
+    local set = BT.ActiveSet()
+    local ench = {}
+    for _, sdef in ipairs(BT.SLOTS) do
+        local spell = BT.SlotEnchants(sdef.id, set)[1]
+        if spell and not BT.EnchantApplied(sdef.id, set) then ench[#ench + 1] = { slot = sdef.id, spell = spell } end
+    end
+    if #ench > 0 then
+        w.y = w.y + 6
+        w.header("Enchants to apply — " .. #ench)
+        for _, e in ipairs(ench) do
+            local r = w.row(30, C("good", BT.EnchantName(e.spell)) .. " " .. C("grey", "· " .. ReagentText(BT.EnchantInfo(e.spell))),
+                BT.SLOT[e.slot].name, function()
+                    UI.enchMode = true
+                    UI.SetTab("slot")
+                    UI.SelectSlot(e.slot)
+                end, nil, nil, 8)
+            r.spellID = e.spell
+            r.arrow:Hide()
+        end
+    end
+    local cons = {}
+    for _, c in ipairs(set.consumables or {}) do
+        local have = BT.OwnedCount(c.id)
+        if have < (c.qty or 1) then cons[#cons + 1] = { id = c.id, need = (c.qty or 1) - have } end
+    end
+    if #cons > 0 then
+        w.y = w.y + 6
+        w.header("Consumables to get — " .. #cons)
+        for _, c in ipairs(cons) do
+            local _, _, _, icon = BT.ItemInfo(c.id)
+            local r = w.row(30, ItemLabel(c.id), C("bad", c.need .. " more"), function() UI.SetTab("consumables") end,
+                c.id, icon or QUESTION, 8)
+            r.arrow:Hide()
+        end
     end
     w.finish()
 end
@@ -1410,6 +1815,7 @@ function UI.SetTab(name)
     pr:SetShown(name == "progress")
     jr:SetShown(name == "journal")
     op:SetShown(name == "options")
+    cs:SetShown(name == "consumables")
     for key, b in pairs(tabButtons) do StyleTab(b, key == name) end
     UI.RefreshAll()
 end
@@ -1442,6 +1848,7 @@ function UI.RefreshAll()
     if currentTab == "progress" then UI.RefreshProgress() end
     if currentTab == "journal" then UI.RefreshJournal() end
     if currentTab == "options" then RefreshOptions() end
+    if currentTab == "consumables" then UI.RefreshConsumables() end
 end
 
 local function OnNotify()
@@ -1630,10 +2037,11 @@ function UI.Create()
     panel:SetFrameLevel(right:GetFrameLevel())
     Backdrop(panel, TIP_BG, TIP_EDGE, 14, 4, PANEL_BG, EDGE)
 
-    local tabs = { { "slot", "Slot" }, { "journal", "Journal" }, { "progress", "Progress" }, { "options", "Options" } }
+    local tabs = { { "slot", "Slot" }, { "journal", "Journal" }, { "progress", "Progress" },
+        { "consumables", "Consumables" }, { "options", "Options" } }
     for i, t in ipairs(tabs) do
-        local b = RedButton(right, 102, 26, t[2])
-        b:SetPoint("TOPLEFT", 4 + (i - 1) * 106, 0)
+        local b = RedButton(right, 84, 26, t[2])
+        b:SetPoint("TOPLEFT", (i - 1) * 86, 0)
         b:SetScript("OnClick", function() UI.SetTab(t[1]) end)
         b.mark = b:CreateTexture(nil, "OVERLAY")
         b.mark:SetColorTexture(1, 0.82, 0, 0.9)
@@ -1647,6 +2055,8 @@ function UI.Create()
     BuildProgressTab(right)
     BuildJournalTab(right)
     BuildOptions(right)
+    BuildConsumables(right)
+    cs:Hide()
     pr:Hide()
     jr:Hide()
     op:Hide()
@@ -1667,6 +2077,12 @@ function UI.Create()
     -- Mayús+clic en un enlace mientras escribes en la caja de "Añadir".
     -- hooksecurefunc en vez de sustituir la función: así no se contamina (taint) la interfaz.
     local function onInsert(text)
+        local cbox = UI.consSearch
+        if type(text) == "string" and cbox and cbox:IsVisible() and cbox:HasFocus() then
+            local id = tonumber(text:match("item:(%d+)"))
+            if id then ConsAdd(id) end
+            return
+        end
         local box = UI.addBox
         if type(text) == "string" and box and box:IsVisible() and box:HasFocus() then box:Insert(text) end
     end
