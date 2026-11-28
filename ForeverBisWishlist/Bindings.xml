@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="BISTOME_TOGGLE" header="BISTOME" category="ADDONS">
+        BisTome_Toggle()
+    </Binding>
+</Bindings>
