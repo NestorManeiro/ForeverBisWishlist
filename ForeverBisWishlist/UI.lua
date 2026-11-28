@@ -2183,6 +2183,7 @@ function UI.Open(slotId)
     UI.Create()
     if slotId then selected = slotId end
     currentTab = "slot"
+    UI.enchMode = false
     if frame:IsShown() then
         UI.SetTab("slot")
     else

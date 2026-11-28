@@ -53,17 +53,26 @@ local function AreaName(areaId)
 end
 
 -- Mazmorras y bandas conocidas (Diario, ForeverDungeonJournal, lo aprendido), por nombre.
+-- Las alas ("Dire Maul - East") cuentan también por el nombre de la zona ("Dire Maul").
 local instances
 local function InstanceKind(name)
     if not name or not BT.Journal then return nil end
     if not instances then
         instances = {}
         local data = BT.Journal.Instances()
-        for _, i in ipairs(data.dungeon) do instances[strlower(i.name)] = "dungeon" end
-        for _, i in ipairs(data.raid) do instances[strlower(i.name)] = "raid" end
+        for kind, list in pairs({ dungeon = data.dungeon, raid = data.raid }) do
+            for _, i in ipairs(list) do
+                local n = strlower(i.name)
+                instances[n] = kind
+                local base = n:match("^(.-) %- ")
+                if base then instances[base] = instances[base] or kind end
+            end
+        end
     end
     return instances[strlower(name)]
 end
+
+function Q.ResetInstances() instances = nil end
 
 Q.InstanceKind = InstanceKind
 

@@ -585,7 +585,10 @@ end
 -- ForeverDungeonJournal). Devuelve { id, inst, boss } como mucho para `max` objetos.
 -- El índice se construye una vez y se rehace solo si se aprende algo nuevo.
 local searchIndex
-function J.InvalidateSearch() searchIndex = nil end
+function J.InvalidateSearch()
+    searchIndex = nil
+    if BT.Questie and BT.Questie.ResetInstances then BT.Questie.ResetInstances() end
+end
 
 local GetItemNameFn = (C_Item and C_Item.GetItemNameByID) or function(id) return (GetItemInfo(id)) end
 

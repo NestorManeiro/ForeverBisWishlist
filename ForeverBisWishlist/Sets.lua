@@ -152,6 +152,9 @@ function BT.MoveEnchant(slotId, index, delta)
     local to = index + delta
     if not list or not list[index] or not list[to] then return end
     list[index], list[to] = list[to], list[index]
+    -- cambia el BiS: el "aplicado" era del anterior
+    local set = BT.ActiveSet()
+    if (index == 1 or to == 1) and set.enchApplied then set.enchApplied[slotId] = nil end
     BT.Notify("data")
 end
 
@@ -367,7 +370,7 @@ function BT.AddItem(slotId, itemID, setIdx, src)
         if e.id == itemID then return false, "That item is already in that slot." end
     end
     local entry = { id = itemID }
-    if src then entry.src = { t = src.t, d = src.d, b = src.b } end
+    if src then entry.src = Copy(src) end -- con sus IDs, para mostrarlo en el idioma de cada uno
     table.insert(list, entry)
     BT.ItemInfo(itemID) -- pide los datos a la caché del juego
     local warn
