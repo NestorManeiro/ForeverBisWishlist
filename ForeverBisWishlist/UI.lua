@@ -701,6 +701,11 @@ local function BuildEditor(parent)
     ed.sub:SetJustifyH("LEFT")
     ed.sub:SetWordWrap(true)
     ed.sub:SetSpacing(2)
+    ed.ench = Text(ed, "GameFontNormalSmall", MUTED)
+    ed.ench:SetPoint("TOPLEFT", 0, -50)
+    ed.ench:SetPoint("RIGHT", ed, "RIGHT", 0, 0)
+    ed.ench:SetJustifyH("LEFT")
+    ed.ench:SetWordWrap(false)
 
     local pick = RedButton(ed, 140, 24, "Find items")
     pick:SetPoint("TOPRIGHT", 0, -4)
@@ -761,13 +766,12 @@ function UI.RefreshEditor()
     ed.enchBtn:Show()
     ed.enchBtn:SetText(enchMode and "Items" or "Enchants")
     local sub = n == 0 and "What you want to get for this slot"
-        or ("The first is your BiS; the rest are alternatives (" .. n .. " of " .. BT.MAX_PER_SLOT .. ")")
+        or ("BiS first, then alts (" .. n .. " of " .. BT.MAX_PER_SLOT .. ")")
     local ench = BT.SlotEnchants(selected)[1]
-    if ench then
-        sub = sub .. "\nEnchant: " .. C("good", BT.EnchantName(ench))
-            .. (BT.EnchantApplied(selected) and C("grey", " (applied)") or "")
-    end
-    if enchMode then sub = "Pick the enchant you want here and up to two alternatives." end
+    ed.ench:SetText(ench and ("Enchant: " .. C("good", BT.EnchantName(ench))
+        .. (BT.EnchantApplied(selected) and C("grey", " (applied)") or "")) or "")
+    ed.ench:SetShown(ench and not enchMode)
+    if enchMode then sub = "Pick a BiS enchant and up to two alternatives." end
     ed.sub:SetText(sub)
     ev:SetShown(enchMode)
     for _, f in ipairs(ed.footer) do f:SetShown(not enchMode) end
