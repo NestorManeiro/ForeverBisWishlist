@@ -757,9 +757,8 @@ function UI.RefreshEditor()
     ed.icon:SetTexture(b and b.emptyTex or QUESTION)
     local list = BT.ActiveSet().slots[selected]
     local n = list and #list or 0
-    local canEnchant = #BT.EnchantsForSlot(selected) > 0
-    local enchMode = UI.enchMode and canEnchant
-    ed.enchBtn:SetShown(canEnchant)
+    local enchMode = UI.enchMode and true or false
+    ed.enchBtn:Show()
     ed.enchBtn:SetText(enchMode and "Items" or "Enchants")
     local sub = n == 0 and "What you want to get for this slot"
         or ("The first is your BiS; the rest are alternatives (" .. n .. " of " .. BT.MAX_PER_SLOT .. ")")
@@ -795,6 +794,12 @@ local CARD_EDGE = { 0.42, 0.34, 0.2, 0.9 }
 local CARD_EDGE_HOVER = { 0.95, 0.75, 0.3, 1 }
 
 local function CardColors(r, hover)
+    if r.tint and not hover then
+        -- fila marcada (por ejemplo, consumible ya en tu lista): fondo verde
+        r:SetBackdropColor(0.2, 0.6, 0.2, 0.18)
+        r:SetBackdropBorderColor(0.3, 0.8, 0.3, 1)
+        return
+    end
     local bg, edge = hover and CARD_HOVER or CARD_BG, hover and CARD_EDGE_HOVER or CARD_EDGE
     r:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
     r:SetBackdropBorderColor(edge[1], edge[2], edge[3], edge[4])
@@ -864,6 +869,7 @@ local function ListWriter(child, pool)
         r:Show()
         r.itemID, r.onClick = itemID, onClick
         r.spellID = nil
+        r.tint = nil
         r:EnableMouse(card)
         if card then
             CardColors(r, false)
@@ -1034,7 +1040,17 @@ end
 
 RefreshEnchantView = function()
     local list = BT.SlotEnchants(selected)
+    local avail = BT.EnchantsForSlot(selected)
+    ev.h1:SetShown(#avail > 0)
+    ev.h2:SetShown(#avail > 0)
     ev.none:SetShown(#list == 0)
+    ev.none:SetWidth(410)
+    ev.none:SetJustifyH("LEFT")
+    ev.none:SetText(#avail == 0
+        and ("There are no Enchanting recipes for " .. strlower(BT.SLOT[selected].name) .. ". Head, legs and shoulders"
+            .. " are enchanted with special items (librams, armor kits), which are not supported yet.\n\nEnchantable"
+            .. " slots: wrist, chest, back, feet, hands, weapons and shield.")
+        or "None yet: pick one from the list below.")
     for i = 1, BT.MAX_ENCHANTS do
         local c = evCards[i]
         local spell = list[i]
@@ -1081,6 +1097,8 @@ local csRows, csResPool = {}, {}
 local CONS_ORDER = { 3, 2, 1, 5, 6, 4, 7, 8, 0 }
 local CONS_NAMES = { [0] = "Consumables", [1] = "Potions", [2] = "Elixirs", [3] = "Flasks", [4] = "Scrolls",
     [5] = "Food & Drink", [6] = "Item Enhancements", [7] = "Bandages", [8] = "Other" }
+
+local CHECK = "|TInterface\\Buttons\\UI-CheckBox-Check:0|t"
 
 local function ConsGroupName(sub)
     local GetSub = (C_Item and C_Item.GetItemSubClassInfo) or GetItemSubClassInfo
@@ -1154,16 +1172,29 @@ function UI.RefreshConsumables()
         BT.Catalog.Start()
         local w = ListWriter(csResults, csResPool)
         local hits = BT.Catalog.SearchConsumables(query, 60)
+        local inList = {}
+        for i, c in ipairs(BT.Consumables()) do inList[c.id] = i end
         for _, id in ipairs(hits) do
             local _, _, _, icon = BT.ItemInfo(id)
-            local r = w.row(30, ItemLabel(id), C("grey", "have " .. BT.OwnedCount(id)), function() ConsAdd(id) end,
-                id, icon or QUESTION, 6)
+            local added = inList[id]
+            local right = added and (CHECK .. " " .. C("good", "In your list")) or C("grey", "have " .. BT.OwnedCount(id))
+            local r = w.row(30, ItemLabel(id), right, function()
+                if added then
+                    BT.RemoveConsumable(added)
+                else
+                    ConsAdd(id)
+                end
+            end, id, icon or QUESTION, 6)
             r.arrow:Hide()
+            if added then
+                r.tint = true
+                CardColors(r, false)
+            end
         end
         w.finish()
         local scanned = BT.Catalog.Progress()
         cs.note:SetText(#hits == 0 and (scanned and "Nothing found yet. Names load in the background the first time."
-            or "Preparing the game's item list...") or "Click one to add it to your list.")
+            or "Preparing the game's item list...") or "Click to add it to your list; click again to remove it. Added ones are marked in green.")
         if BT.Catalog.Busy() and not cs.retry then
             cs.retry = true
             BT.After(2, function()
