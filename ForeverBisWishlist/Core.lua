@@ -7,7 +7,7 @@ BT.TMPL = BackdropTemplateMixin and "BackdropTemplate" or nil
 BT.ACCENT = { 1, 0.82, 0 }
 -- La fuente del juego no tiene "★": se usa la estrella de marcador de banda como textura.
 BT.STAR = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:0|t"
-BT.ICON = "Interface\\Icons\\INV_Helmet_03"
+BT.ICON = "Interface\\AddOns\\ForeverBisWishlist\\Media\\icon"
 BT.MAX_PER_SLOT = 6
 
 ------------------------------------------------------------------------

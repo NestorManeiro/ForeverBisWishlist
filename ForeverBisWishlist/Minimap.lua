@@ -136,7 +136,7 @@ local function Create()
     btn.icon = btn:CreateTexture(nil, "ARTWORK")
     btn.icon:SetSize(17, 17)
     btn.icon:SetTexture(ICON)
-    btn.icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
+    btn.icon:SetTexCoord(0.1, 0.9, 0.1, 0.9) -- sin el marco exterior: dentro del aro del minimapa
     btn.icon:SetPoint("TOPLEFT", 7, -6)
 
     local ring = btn:CreateTexture(nil, "OVERLAY")
