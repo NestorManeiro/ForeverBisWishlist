@@ -4,6 +4,11 @@ local ADDON, BT = ...
 -- GENERADO a partir de NorgannonDB (GPL-3.0, https://github.com/zmarotrix/NorgannonDB), que toma las
 -- recetas de cmangos classic-db (GPL-3.0). Ver NOTICE.md. No editar a mano.
 BT.ENCHANTS = {
+    {spell=1249059, slots={2}, skill=210, name="Enchant Necklace - Agility", reagents={{11175,2},{11178,8},{11176,6},{249410,4},{249430,4}}},
+    {spell=1249060, slots={2}, skill=210, name="Enchant Necklace - Deflection", reagents={{11175,8},{11178,2},{11176,2},{249409,4},{249430,4}}},
+    {spell=1249058, slots={2}, skill=210, name="Enchant Necklace - Healing Power", reagents={{11175,3},{11178,5},{11176,4},{249391,4},{249424,4}}},
+    {spell=1249057, slots={2}, skill=210, name="Enchant Necklace - Spell Power", reagents={{11175,5},{11178,3},{11176,8},{249409,4},{249430,4}}},
+    {spell=1249019, slots={2}, skill=210, name="Enchant Necklace - Strength", reagents={{11175,4},{11178,4},{11176,10},{249410,4},{249425,4}}},
     {spell=20025, slots={5}, skill=300, name="Enchant Chest - Greater Stats", reagents={{14344,4},{16204,15},{16203,10}}},
     {spell=20028, slots={5}, skill=290, name="Enchant Chest - Major Mana", reagents={{16203,3},{14343,1}}},
     {spell=20026, slots={5}, skill=275, name="Enchant Chest - Major Health", reagents={{16204,6},{14343,1}}},
@@ -114,6 +119,8 @@ BT.ENCHANTS = {
     {spell=13419, slots={15}, skill=110, name="Enchant Cloak - Minor Agility", reagents={{10998,1}}},
     {spell=7771, slots={15}, skill=70, name="Enchant Cloak - Minor Protection", reagents={{10940,2}}},
     {spell=7454, slots={15}, skill=45, name="Enchant Cloak - Minor Resistance", reagents={{10940,1},{10938,1}}},
+    {spell=22750, slots={16,17}, skill=300, name="Enchant  Weapon - Healing Power", reagents={{14344,4},{16203,8},{12803,6},{7080,6},{12811,1}}},
+    {spell=22749, slots={16,17}, skill=300, name="Enchant  Weapon - Spell Power", reagents={{14344,4},{16203,12},{7078,4},{7080,4},{7082,4},{13926,2}}},
     {spell=20036, slots={16}, skill=300, name="Enchant 2H Weapon - Major Intellect", reagents={{16203,12},{14344,2}}, twoHand=true},
     {spell=20035, slots={16}, skill=300, name="Enchant 2H Weapon - Major Spirit", reagents={{16203,12},{14344,2}}, twoHand=true},
     {spell=1248636, slots={16}, skill=300, name="Enchant 2H Weapon - Mighty Healing Power", reagents={{248819,4},{16203,6},{249726,4},{249274,4},{20725,4},{248820,4}}, twoHand=true},
@@ -157,6 +164,9 @@ BT.ENCHANTS = {
     {spell=7745, slots={16}, skill=100, name="Enchant 2H Weapon - Minor Impact", reagents={{10940,1},{10978,1}}, twoHand=true},
     {spell=7786, slots={16,17}, skill=90, name="Enchant Weapon - Minor Beastslayer", reagents={{10940,2},{10939,1}}},
     {spell=7788, slots={16,17}, skill=90, name="Enchant Weapon - Minor Striking", reagents={{10940,1},{10938,1},{10978,1}}},
+    {spell=1219578, slots={17}, skill=300, name="Enchant Off-Hand - Excellent Spirit", reagents={{20725,2},{16204,18},{7080,2}}},
+    {spell=1219577, slots={17}, skill=300, name="Enchant Off-Hand - Superior Intellect", reagents={{20725,2},{16204,18},{7082,2}}},
+    {spell=1219579, slots={17}, skill=300, name="Enchant Off-Hand - Wisdom", reagents={{14344,6},{16204,18},{7082,1},{7080,1}}},
     {spell=1220623, slots={17}, skill=300, name="Enchant Shield - Critical Strike", reagents={{14344,5},{16204,15},{12938,1}}},
     {spell=1219581, slots={17}, skill=300, name="Enchant Shield - Excellent Stamina", reagents={{14344,6},{16204,18},{7076,2}}},
     {spell=463871, slots={17}, skill=300, name="Enchant Shield - Law of Nature", reagents={{14344,4},{16203,12},{7078,4},{7080,4},{7076,1},{12811,1}}},

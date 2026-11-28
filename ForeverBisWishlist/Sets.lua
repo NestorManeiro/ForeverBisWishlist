@@ -68,7 +68,9 @@ end
 
 ------------------------------------------------------------------------
 -- Encantamientos por ranura: hasta 3 en orden (el primero es el BiS), por set.
---   set.enchants[slotId] = { spellID, spellID, ... }   set.enchApplied[slotId] = true
+--   set.enchants[slotId] = { spellID, spellID, -itemID, ... }   set.enchApplied[slotId] = true
+-- Un número negativo es un OBJETO que encanta (arcanas, libras, kits de armadura...): así cabeza,
+-- piernas y hombros, que no tienen recetas de Encantamiento, también se pueden apuntar.
 ------------------------------------------------------------------------
 BT.MAX_ENCHANTS = 3
 
@@ -83,6 +85,9 @@ end
 
 -- Nombre del encantamiento en el idioma del juego (por su hechizo); si no, el de los datos.
 function BT.EnchantName(spell)
+    if spell < 0 then
+        return (BT.ItemInfo(-spell)) or ("Item " .. -spell)
+    end
     local n
     if C_Spell and C_Spell.GetSpellName then
         local ok, v = pcall(C_Spell.GetSpellName, spell)
@@ -288,11 +293,11 @@ function BT.ImportSet(text)
             if #list > 0 then set.slots[slotId] = list end
         end
     end
-    for slotStr, spells in (enchStr or ""):gmatch("(%d+):([%d,]+)") do
+    for slotStr, spells in (enchStr or ""):gmatch("(%d+):([%-%d,]+)") do
         local slotId = tonumber(slotStr)
         if BT.SLOT[slotId] then
             local list = {}
-            for sp in spells:gmatch("%d+") do
+            for sp in spells:gmatch("%-?%d+") do
                 if #list < BT.MAX_ENCHANTS then list[#list + 1] = tonumber(sp) end
             end
             if #list > 0 then
