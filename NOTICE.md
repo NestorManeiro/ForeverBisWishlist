@@ -8,6 +8,10 @@ Forever BiS Wishlist is free software under the **GNU General Public License v3.
 `ForeverBisWishlist/Data/Enchants.lua` (Enchanting recipes per equipment slot and their reagents) are generated from
 **[NorgannonDB](https://github.com/zmarotrix/NorgannonDB)** 1.9 (GPL-3.0), compiled by Maro.
 
+`ForeverBisWishlist/Data/ItemEnchants.lua` (items that enchant a slot: arcanums, shoulder signets, armor kits, scopes...) takes
+its item IDs and names from **[QuestieDB / Questie](https://github.com/Questie/Questie)** (GPL-3.0); the slot of each item is
+derived from its name.
+
 NorgannonDB credits the following sources, and those credits are reproduced here:
 
 | Source | What | License |
@@ -36,7 +40,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Optional integrations (read at runtime, nothing copied)
 
-If they are installed, the addon reads them live while they are loaded. No data from them is copied into this project.
+If they are installed, the addon reads them live while they are loaded. Apart from the item list above, no data from them is copied into this project.
 
 - **QuestieDB** (part of [Questie](https://github.com/Questie/Questie), GPL-3.0): item sources (which NPC drops an item, which vendor
   sells it, which quest rewards it) and NPC/quest names in the player's language, through its public `LibQuestieDB` API.

@@ -86,7 +86,8 @@ end
 -- Nombre del encantamiento en el idioma del juego (por su hechizo); si no, el de los datos.
 function BT.EnchantName(spell)
     if spell < 0 then
-        return (BT.ItemInfo(-spell)) or ("Item " .. -spell)
+        local def = BT.ItemEnchantInfo(-spell)
+        return (BT.ItemInfo(-spell)) or (def and def.name) or ("Item " .. -spell)
     end
     local n
     if C_Spell and C_Spell.GetSpellName then
@@ -113,6 +114,29 @@ function BT.EnchantsForSlot(slotId)
         end
     end
     return out
+end
+
+-- Objetos que encantan esta pieza (Data/ItemEnchants.lua: arcanas, kits, miras, sellos de hombro...).
+local itemEnchantByID
+function BT.ItemEnchantsForSlot(slotId)
+    local out = {}
+    for _, e in ipairs(BT.ITEM_ENCHANTS or {}) do
+        for _, s in ipairs(e.slots) do
+            if s == slotId then
+                out[#out + 1] = e
+                break
+            end
+        end
+    end
+    return out
+end
+
+function BT.ItemEnchantInfo(item)
+    if not itemEnchantByID then
+        itemEnchantByID = {}
+        for _, e in ipairs(BT.ITEM_ENCHANTS or {}) do itemEnchantByID[e.item] = e end
+    end
+    return itemEnchantByID[item]
 end
 
 function BT.SlotEnchants(slotId, set)

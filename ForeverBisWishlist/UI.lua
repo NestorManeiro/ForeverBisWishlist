@@ -962,8 +962,6 @@ local function ReagentText(e)
 end
 UI.ReagentText = ReagentText
 
-local ENCHANT_SUBS = { [0] = true, [6] = true }
-
 local function MakeEnchantCard(i)
     local c = CreateFrame("Frame", nil, ev, TMPL)
     c:SetHeight(48)
@@ -1039,7 +1037,7 @@ BuildEnchantView = function(parent)
     ev.h2 = Text(ev, "GameFontNormal", TITLE)
     ev.h2:SetPoint("TOPLEFT", 2, -184)
     ev.h2:SetText("Available enchants")
-    ev.search = Edit(ev, 210, 22, "Search items (arcanum, kit...)")
+    ev.search = Edit(ev, 210, 22, "Filter enchants...")
     ev.search:SetPoint("TOPRIGHT", 0, -180)
     local evPending = false
     ev.search:HookScript("OnTextChanged", function(_, user)
@@ -1060,18 +1058,22 @@ end
 
 RefreshEnchantView = function()
     local list = BT.SlotEnchants(selected)
-    local avail = BT.EnchantsForSlot(selected)
-    local query = strtrim(ev.search:GetText() or "")
-    local searching = #query >= 2
+    local query = strlower(strtrim(ev.search:GetText() or ""))
+    -- lo que vale para esta pieza: recetas de Encantamiento y objetos que encantan (arcanas, kits...)
+    local entries = {}
+    for _, e in ipairs(BT.EnchantsForSlot(selected)) do
+        entries[#entries + 1] = { key = e.spell, name = BT.EnchantName(e.spell), skill = e.skill }
+    end
+    for _, ie in ipairs(BT.ItemEnchantsForSlot(selected)) do
+        entries[#entries + 1] = { key = -ie.item, item = ie.item, name = BT.EnchantName(-ie.item), fallback = ie.name }
+    end
     ev.h1:Show()
-    ev.h2:SetText(searching and ("Items: " .. query) or "Available enchants")
+    ev.h2:SetText(#query >= 2 and ("Available enchants: " .. query) or "Available enchants")
     ev.none:SetShown(#list == 0)
     ev.none:SetWidth(410)
     ev.none:SetJustifyH("LEFT")
-    ev.none:SetText(#avail == 0
-        and ("No Enchanting recipes for " .. strlower(BT.SLOT[selected].name) .. ": it is enchanted with items"
-            .. " (arcanum, libram, armor kit...). Search for one on the right.")
-        or "None yet: pick one from the list below, or search for an item on the right.")
+    ev.none:SetText(#entries == 0 and ("No enchants are known for " .. strlower(BT.SLOT[selected].name) .. ".")
+        or "None yet: pick one from the list below (use the search box to filter it).")
     for i = 1, BT.MAX_ENCHANTS do
         local c = evCards[i]
         local spell = list[i]
@@ -1080,7 +1082,7 @@ RefreshEnchantView = function()
             c:Show()
             c.rank:SetText(i == 1 and (BT.STAR .. " " .. C("gold", "BiS")) or C("alt", "#" .. i))
             if spell < 0 then
-                c.name:SetText(ItemLabel(-spell))
+                c.name:SetText(ItemLabel(-spell, BT.EnchantName(spell)))
                 c.reag:SetText(C("grey", "Item that enchants this slot"))
             else
                 c.name:SetText(BT.EnchantName(spell))
@@ -1097,41 +1099,25 @@ RefreshEnchantView = function()
     local pos = {}
     for i, s in ipairs(list) do pos[s] = i end
     local w = ListWriter(evChild, evPool)
-    if searching then
-        BT.Catalog.Start()
-        -- solo objetos que encantan: mejoras de objeto (6) y consumibles genéricos (0), sin pociones ni comida
-        for _, id in ipairs(BT.Catalog.SearchConsumables(query, 50, ENCHANT_SUBS, 6)) do
-            local p = pos[-id]
-            local _, _, _, icon = BT.ItemInfo(id)
-            local right = p and ((p == 1) and (BT.STAR .. " " .. C("gold", "BiS")) or C("alt", "#" .. p)) or ""
-            local r = w.row(30, ItemLabel(id), right, function()
+    for _, e in ipairs(entries) do
+        if #query < 2 or strlower(e.name):find(query, 1, true) or (e.fallback and strlower(e.fallback):find(query, 1, true)) then
+            local p = pos[e.key]
+            local mark = p and ((p == 1) and (BT.STAR .. " " .. C("gold", "BiS")) or C("alt", "#" .. p))
+            local onClick = function()
                 if p then return end
-                local _, msg = BT.AddEnchant(selected, -id)
+                local _, msg = BT.AddEnchant(selected, e.key)
                 if msg then BT.Print(msg) end
-            end, id, icon or QUESTION, 6)
+            end
+            local r
+            if e.item then
+                local _, _, _, icon = BT.ItemInfo(e.item)
+                r = w.row(30, ItemLabel(e.item, e.fallback), mark or C("grey", "Item"), onClick, e.item, icon or QUESTION, 6)
+            else
+                r = w.row(26, C("good", e.name), mark or C("grey", "Skill " .. e.skill), onClick, nil, nil, 8)
+                r.spellID = e.key
+            end
             r.arrow:Hide()
         end
-        w.finish()
-        if BT.Catalog.Busy() and not ev.retry then
-            ev.retry = true
-            BT.After(2, function()
-                ev.retry = false
-                if ev:IsVisible() then RefreshEnchantView() end
-            end)
-        end
-        return
-    end
-    for _, e in ipairs(BT.EnchantsForSlot(selected)) do
-        local p = pos[e.spell]
-        local right = p and ((p == 1) and (BT.STAR .. " " .. C("gold", "BiS")) or C("alt", "#" .. p))
-            or C("grey", "Skill " .. e.skill)
-        local r = w.row(26, C("good", BT.EnchantName(e.spell)), right, function()
-            if p then return end
-            local _, msg = BT.AddEnchant(selected, e.spell)
-            if msg then BT.Print(msg) end
-        end, nil, nil, 8)
-        r.spellID = e.spell
-        r.arrow:Hide()
     end
     w.finish()
 end
