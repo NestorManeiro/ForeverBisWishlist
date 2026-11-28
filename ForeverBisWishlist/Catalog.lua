@@ -175,8 +175,9 @@ function C.Search(text, max, skip)
     return res
 end
 
--- Busca consumibles por nombre (los de más nivel primero).
-function C.SearchConsumables(text, max)
+-- Busca consumibles por nombre (los de más nivel primero). `subs` (opcional) limita a esas
+-- subcategorías del juego; `first` va delante (p. ej. 6 = mejoras de objeto: arcanas, kits...).
+function C.SearchConsumables(text, max, subs, first)
     local out = {}
     text = strlower(strtrim(text or ""))
     if #text < 2 then return out end
@@ -190,11 +191,17 @@ function C.SearchConsumables(text, max)
             end
         end
         if n and n:find(text, 1, true) then
-            local _, _, _, ilvl = Info(id)
-            out[#out + 1] = { id = id, ilvl = ilvl or 0 }
+            local _, _, _, _, _, _, sub = Instant(id)
+            if not subs or subs[sub or 0] then
+                local _, _, _, ilvl = Info(id)
+                out[#out + 1] = { id = id, ilvl = ilvl or 0, top = (first ~= nil and sub == first) }
+            end
         end
     end
-    table.sort(out, function(a, b) return a.ilvl > b.ilvl end)
+    table.sort(out, function(a, b)
+        if a.top ~= b.top then return a.top end
+        return a.ilvl > b.ilvl
+    end)
     local res = {}
     for i = 1, math.min(#out, max or 40) do res[i] = out[i].id end
     return res

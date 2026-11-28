@@ -962,6 +962,8 @@ local function ReagentText(e)
 end
 UI.ReagentText = ReagentText
 
+local ENCHANT_SUBS = { [0] = true, [6] = true }
+
 local function MakeEnchantCard(i)
     local c = CreateFrame("Frame", nil, ev, TMPL)
     c:SetHeight(48)
@@ -1097,7 +1099,8 @@ RefreshEnchantView = function()
     local w = ListWriter(evChild, evPool)
     if searching then
         BT.Catalog.Start()
-        for _, id in ipairs(BT.Catalog.SearchConsumables(query, 50)) do
+        -- solo objetos que encantan: mejoras de objeto (6) y consumibles genéricos (0), sin pociones ni comida
+        for _, id in ipairs(BT.Catalog.SearchConsumables(query, 50, ENCHANT_SUBS, 6)) do
             local p = pos[-id]
             local _, _, _, icon = BT.ItemInfo(id)
             local right = p and ((p == 1) and (BT.STAR .. " " .. C("gold", "BiS")) or C("alt", "#" .. p)) or ""
