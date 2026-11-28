@@ -59,14 +59,24 @@ Item sources are shared by ID, so a friend playing in another language sees them
 
 ## Where the data comes from
 
-The addon ships **no copied item or loot databases**. It combines what is available on your own client:
+**It works on its own, out of the box.** Every dungeon and raid comes with its bosses and their loot, including WoW Forever's own dungeons. Item sources are filled in from several places:
 
 | Source | What it provides |
 | --- | --- |
-| The game client | Every equippable item, with its slot, quality and binding. The transmog collection gives the source type, and the boss and dungeon for boss loot. Recipe items tell which profession crafts what. |
+| **Bundled dungeon data** | 41 dungeons and raids: their bosses, boss loot, trash drops and dungeon quest rewards, including all of WoW Forever's new dungeons. Generated from [NorgannonDB](https://github.com/zmarotrix/NorgannonDB) (GPL-3.0). See [NOTICE.md](NOTICE.md) for credits. |
+| The game client | Every equippable item, with its slot, quality and binding. Recipe items tell which profession crafts what. |
 | What you play | Boss loot you open, quest rewards you see, vendors you visit, your professions' recipes, and items from your sets that you see on the Auction House. All of it is stored by ID. |
-| ForeverDungeonJournal *(optional)* | If installed, its dungeons, bosses, loot and dungeon quest rewards appear in the Journal. Read live while it is loaded; nothing is copied. |
-| QuestieDB, from [Questie](https://github.com/Questie/Questie) *(optional)* | If installed, adds the details: which mob drops an item and where, which vendor sells it, which quest rewards it. Read live through its public API. |
+
+### Works even better with
+
+These are optional. If they are installed, the addon reads them live while they are loaded; nothing is copied from them.
+
+| Addon | What it adds |
+| --- | --- |
+| **QuestieDB**, from [Questie](https://github.com/Questie/Questie) | Where *any* item comes from: which mob drops it and where, which vendor sells it, which quest rewards it. It also adds boss and NPC names in your language. |
+| **ForeverDungeonJournal** | Extra loot and dungeon quests for WoW Forever's own dungeons. |
+
+Some recent raids (such as Barrow Deeps and Hyjal Summit) have no published loot data yet. They fill in as you play: the first time you loot a boss there, the addon learns it.
 
 Learned data can be exported and imported from the **Options** tab. To bundle a learned journal with the addon, paste the exported text into `Data/Preload.lua`. It is merged automatically on login.
 
@@ -90,6 +100,6 @@ Issues and pull requests are welcome. When reporting a bug, please include the L
 
 ## License
 
-Released under the [GNU General Public License v3.0](LICENSE).
+Released under the [GNU General Public License v3.0](LICENSE). Bundled data and third-party credits are listed in [NOTICE.md](NOTICE.md).
 
 World of Warcraft is a trademark of Blizzard Entertainment. This project is not affiliated with or endorsed by Blizzard Entertainment.

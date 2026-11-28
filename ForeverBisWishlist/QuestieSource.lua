@@ -105,6 +105,58 @@ local function Resolve(id)
     return nil
 end
 
+-- Índice PNJ -> objetos equipables que suelta (QuestieDB no lo trae hecho). Se construye una vez,
+-- en segundo plano y por tandas, para completar el botín de cada jefe del Diario.
+local npcLoot, EMPTY = {}, {}
+local indexState -- nil = sin empezar, "building", "done"
+local MAX_DROPPERS = 8   -- más PNJ que esto = botín de mundo, no de un jefe
+local PER_FRAME = 400
+
+function Q.BuildNpcIndex()
+    local L = Lib()
+    if indexState or not L or not L.Item.GetAllIds then return end
+    local ok, ids = pcall(L.Item.GetAllIds)
+    if not ok or type(ids) ~= "table" then return end
+    indexState = "building"
+    local i = 1
+    local runner = CreateFrame("Frame")
+    runner:SetScript("OnUpdate", function(self)
+        local stop = math.min(i + PER_FRAME - 1, #ids)
+        for k = i, stop do
+            local id = ids[k]
+            local okR, r = pcall(L.Item.GetAll, id, { "class", "npcDrops" })
+            local drops = okR and r and (r[1] == 2 or r[1] == 4) and r[2]
+            if type(drops) == "table" and #drops > 0 and #drops <= MAX_DROPPERS then
+                for _, npc in ipairs(drops) do
+                    local t = npcLoot[npc]
+                    if not t then
+                        t = {}
+                        npcLoot[npc] = t
+                    end
+                    t[#t + 1] = id
+                end
+            end
+        end
+        i = stop + 1
+        if i > #ids then
+            self:SetScript("OnUpdate", nil)
+            indexState = "done"
+            if BT.Journal and BT.Journal.InvalidateSearch then BT.Journal.InvalidateSearch() end
+            BT.Notify("items")
+        end
+    end)
+end
+
+function Q.NpcLoot(npc)
+    return npcLoot[npc] or EMPTY
+end
+
+function Q.IndexReady() return indexState == "done" end
+
+local loginFrame = CreateFrame("Frame")
+loginFrame:RegisterEvent("PLAYER_LOGIN")
+loginFrame:SetScript("OnEvent", function() BT.After(20, Q.BuildNpcIndex) end)
+
 function Q.Source(id)
     local c = cache[id]
     if c then return c ~= NO and c or nil end

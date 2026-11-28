@@ -74,7 +74,7 @@ end
 -- (no depende del idioma); los nombres guardados van solo como respaldo.
 ------------------------------------------------------------------------
 local SET_HEADER = "FBWSET1"
-local SRC_KEYS = { "t", "inst", "boss", "q", "fdj", "fdjBoss", "map", "npc", "skill", "d", "b" }
+local SRC_KEYS = { "t", "inst", "boss", "q", "fdj", "fdjBoss", "area", "wing", "map", "npc", "skill", "d", "b" }
 
 local function Safe(v)
     return (tostring(v):gsub("[~;,@=:|\r\n]", " "))

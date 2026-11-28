@@ -87,6 +87,18 @@ function J.QuestName(key, stored)
     return stored or (type(key) == "string" and key:match("^n:(.+)")) or "?"
 end
 
+-- Nombre de una zona por su areaID (C_Map), en el idioma del jugador.
+function J.AreaName(area, stored, wing)
+    local n
+    if type(area) == "number" and C_Map and C_Map.GetAreaInfo then
+        local ok, v = pcall(C_Map.GetAreaInfo, area)
+        if ok and Ok(v) then n = v end
+    end
+    n = n or stored or "?"
+    if wing and not n:find(wing, 1, true) then n = n .. " - " .. wing end
+    return n
+end
+
 function J.MapName(map, stored)
     if type(map) == "number" and C_Map and C_Map.GetMapInfo then
         local ok, info = pcall(C_Map.GetMapInfo, map)
@@ -133,13 +145,14 @@ local locCache = setmetatable({}, { __mode = "k" })
 
 function J.Localize(src)
     if not src then return nil end
-    if not (src.inst or src.boss or src.q or src.map or src.npc or src.fdj or src.skill) then return src end
+    if not (src.inst or src.boss or src.q or src.map or src.npc or src.fdj or src.skill or src.area) then return src end
     local c = locCache[src]
     if c and GetTime() - c.at < 5 then return c.res end
     local t, d, b = src.t, src.d or "", src.b or ""
     local fdjName = src.fdj and FDJText("LocalizeDungeonName", nil, src.fdj)
+    if src.area then fdjName = J.AreaName(src.area, src.wing and src.d or fdjName or d, src.wing) end
     if t == "dungeon" or t == "raid" then
-        d = src.inst and J.InstName(src.inst, fdjName or d) or fdjName or d
+        d = (src.area and fdjName) or (src.inst and J.InstName(src.inst, fdjName or d)) or fdjName or d
         if src.boss then
             b = J.BossName(src.boss, b)
         elseif src.fdjBoss then
@@ -149,6 +162,8 @@ function J.Localize(src)
         if src.q then d = J.QuestName(src.q, d) end
         if src.map then
             b = J.MapName(src.map, b)
+        elseif src.area and fdjName then
+            b = fdjName
         elseif src.inst then
             b = J.InstName(src.inst, fdjName or b)
         elseif fdjName then
@@ -338,33 +353,66 @@ local function SortByName(list)
     return list
 end
 
--- Nivel 1: mazmorras, bandas y misiones (se unen por nombre en el idioma actual).
+-- Mazmorras incluidas en el addon (Data/Instances.lua, generado desde NorgannonDB).
+local function BundledName(def)
+    return J.AreaName(def.area, def.name, def.wing)
+end
+
+-- PNJ (jefe) -> mazmorra incluida, para unir otras fuentes por ID y no por nombre.
+local bundledByNpc
+local function BundledByNpc()
+    if bundledByNpc then return bundledByNpc end
+    bundledByNpc = {}
+    for _, def in ipairs(BT.INSTANCES or {}) do
+        for _, b in ipairs(def.bosses) do
+            if b.npc then bundledByNpc[b.npc] = def end
+        end
+    end
+    return bundledByNpc
+end
+
+-- Nivel 1: mazmorras, bandas y misiones. Base incluida + Diario del juego + ForeverDungeonJournal
+-- + lo aprendido; se unen por los ID de PNJ de sus jefes y, si no, por el nombre.
 function J.Instances()
     local out = { dungeon = {}, raid = {}, quests = nil }
-    local byKey = {}
-    for _, e in ipairs(EJInstances()) do
-        local inst = { name = e.name, raid = e.raid, ejID = e.ejID, kind = e.kind }
-        table.insert(out[e.kind], inst)
-        byKey[e.kind .. ":" .. e.name] = inst
+    local byName, byDef = {}, {}
+    local function add(inst)
+        table.insert(out[inst.kind], inst)
+        byName[inst.kind .. ":" .. inst.name] = inst
+        return inst
     end
-    for _, e in ipairs(FDJInstances()) do
-        local inst = byKey["dungeon:" .. e.name]
-        if not inst then
-            inst = { name = e.name, raid = false, kind = "dungeon" }
-            table.insert(out.dungeon, inst)
-            byKey["dungeon:" .. e.name] = inst
+    for _, def in ipairs(BT.INSTANCES or {}) do
+        local kind = def.raid and "raid" or "dungeon"
+        byDef[def] = add({ name = BundledName(def), raid = def.raid and true or false, kind = kind, def = def })
+    end
+    for _, e in ipairs(EJInstances()) do
+        if not byName[e.kind .. ":" .. e.name] then
+            add({ name = e.name, raid = e.raid, ejID = e.ejID, kind = e.kind })
+        else
+            byName[e.kind .. ":" .. e.name].ejID = e.ejID
         end
+    end
+    local npcMap = BundledByNpc()
+    for _, e in ipairs(FDJInstances()) do
+        local inst
+        local d = FDJ().DB[e.fdjKey]
+        for _, b in ipairs(d.bosses or {}) do
+            local def = type(b) == "table" and b.npcID and npcMap[b.npcID]
+            if def then inst = byDef[def] break end
+        end
+        inst = inst or byName["dungeon:" .. e.name] or add({ name = e.name, raid = false, kind = "dungeon" })
         inst.fdjKey = e.fdjKey
     end
     for key, c in pairs(Insts()) do
         local kind = c.raid and "raid" or "dungeon"
-        local name = J.InstName(key, c.name)
-        local inst = byKey[kind .. ":" .. name]
-        if not inst then
-            inst = { name = name, raid = c.raid, kind = kind }
-            table.insert(out[kind], inst)
-            byKey[kind .. ":" .. name] = inst
+        local inst
+        for bk in pairs(c.bosses) do
+            local npc = tonumber(tostring(bk):match("^n(%d+)$"))
+            local def = npc and npcMap[npc]
+            if def then inst = byDef[def] break end
         end
+        local name = J.InstName(key, c.name)
+        inst = inst or byName[kind .. ":" .. name] or add({ name = name, raid = c.raid, kind = kind })
         inst.learnedKey = key
         inst.learned = true
     end
@@ -376,9 +424,9 @@ function J.Instances()
     return out
 end
 
--- Nivel 2: jefes de una mazmorra / banda, o las misiones aprendidas.
+-- Nivel 2: jefes de una mazmorra / banda (se unen por ID de PNJ), o las misiones aprendidas.
 function J.Bosses(inst)
-    local list, byName = {}, {}
+    local list, byNpc, byName = {}, {}, {}
     if inst.kind == "quests" then
         for key, q in pairs(Quests()) do
             list[#list + 1] = { name = J.QuestName(key, q.name), zone = J.MapName(q.map, q.zone), questKey = key, isQuest = true }
@@ -388,40 +436,59 @@ function J.Bosses(inst)
     local function push(b)
         list[#list + 1] = b
         byName[b.name] = b
+        if b.npc then byNpc[b.npc] = b end
+        return b
+    end
+    local function find(npc, name)
+        return (npc and byNpc[npc]) or (name and byName[name])
+    end
+    if inst.def then
+        for _, b in ipairs(inst.def.bosses) do
+            push({ name = b.npc and J.NpcName(b.npc, b.name) or b.name, npc = b.npc, bundled = b })
+        end
     end
     if inst.ejID and J.HasEJ() then
         pcall(EJ_SelectInstance, inst.ejID)
         for i = 1, 60 do
             local ok, name, _, encID = pcall(EJ_GetEncounterInfoByIndex, i)
             if not ok or not name then break end
-            push({ name = name, encID = encID })
+            local b = find(nil, name) or push({ name = name })
+            b.encID = encID
         end
     end
     local d = inst.fdjKey and FDJ() and FDJ().DB[inst.fdjKey]
     if d then
-        for _, b in ipairs(d.bosses or {}) do
-            if type(b) == "table" and b.name and type(b.loot) == "table" then
-                local name = FDJText("LocalizeBossName", b.name, b.name)
-                if not byName[name] then push({ name = name, fdj = b }) end
+        for _, fb in ipairs(d.bosses or {}) do
+            if type(fb) == "table" and fb.name and type(fb.loot) == "table" then
+                local name = FDJText("LocalizeBossName", fb.name, fb.name)
+                local b = find(tonumber(fb.npcID), name) or push({ name = name, npc = tonumber(fb.npcID) })
+                b.fdj = fb
             end
-        end
-        if type(d.quests) == "table" and #d.quests > 0 then
-            push({ name = "Dungeon quests", fdjQuests = d.quests })
         end
     end
     local c = inst.learnedKey and Insts()[inst.learnedKey]
     if c then
         local extra = {}
-        for bk, b in pairs(c.bosses) do
-            local name = J.BossName(bk, b.name)
-            if byName[name] then
-                byName[name].learnedKey = bk
+        for bk, lb in pairs(c.bosses) do
+            local npc = tonumber(tostring(bk):match("^n(%d+)$"))
+            local name = J.BossName(bk, lb.name)
+            local b = find(npc, name)
+            if b then
+                b.learnedKey = bk
             else
-                extra[#extra + 1] = { name = name, learnedKey = bk }
+                extra[#extra + 1] = { name = name, npc = npc, learnedKey = bk }
             end
         end
         SortByName(extra)
         for _, b in ipairs(extra) do list[#list + 1] = b end
+    end
+    -- misiones de la mazmorra y botín de bichos normales
+    local hasQuests = (inst.def and inst.def.quests) or (d and type(d.quests) == "table" and #d.quests > 0)
+    if hasQuests then
+        list[#list + 1] = { name = "Dungeon quests", questList = true, fdjQuests = d and d.quests }
+    end
+    if inst.def and inst.def.trash then
+        list[#list + 1] = { name = J.OTHER_LABEL, trash = inst.def.trash }
     end
     return list
 end
@@ -446,11 +513,11 @@ local function EJLoot(inst, boss, add)
     end
 end
 
--- Nivel 3: objetos de un jefe (o de una misión).
+-- Nivel 3: objetos de un jefe (o de las misiones). Suma todas las fuentes, solo lo equipable.
 function J.Items(inst, boss)
     local ids, seen = {}, {}
     local function add(id)
-        if id and not seen[id] then
+        if id and not seen[id] and Equippable(id) then
             seen[id] = true
             ids[#ids + 1] = id
         end
@@ -458,26 +525,38 @@ function J.Items(inst, boss)
     if inst.kind == "quests" then
         local q = Quests()[boss.questKey]
         if q then for id in pairs(q.items) do add(id) end end
-    elseif boss.fdjQuests then
+    elseif boss.questList then
         boss.questOf, boss.questIdOf = {}, {}
-        for _, q in ipairs(boss.fdjQuests) do
+        boss.altName, boss.altQ = {}, {}
+        for _, q in ipairs(inst.def and inst.def.quests or {}) do
+            local title = J.QuestName(q.id, q.name)
+            for _, id in ipairs(q.items) do
+                add(id)
+                if seen[id] and not boss.questOf[id] then
+                    boss.questOf[id], boss.questIdOf[id] = title, q.id
+                end
+            end
+        end
+        for _, q in ipairs(boss.fdjQuests or {}) do
             if type(q) == "table" and type(q.rewardItems) == "table" then
                 local title = q.id and FDJText("LocalizeQuestField", q.name, q.id, "name", q.name) or q.name
                 for _, r in ipairs(q.rewardItems) do
                     local id = type(r) == "table" and tonumber(r[1])
-                    if id and Equippable(id) then
+                    if id then
                         add(id)
-                        boss.questOf[id] = title
-                        boss.questIdOf[id] = tonumber(q.id)
-                        boss.altName = boss.altName or {}
-                        boss.altName[id] = r[2]
-                        boss.altQ = boss.altQ or {}
-                        boss.altQ[id] = tonumber(r[3])
+                        if seen[id] and not boss.questOf[id] then
+                            boss.questOf[id], boss.questIdOf[id] = title, tonumber(q.id)
+                        end
+                        boss.altName[id] = boss.altName[id] or r[2]
+                        boss.altQ[id] = boss.altQ[id] or tonumber(r[3])
                     end
                 end
             end
         end
+    elseif boss.trash then
+        for _, id in ipairs(boss.trash) do add(id) end
     else
+        if boss.bundled then for _, id in ipairs(boss.bundled.loot) do add(id) end end
         EJLoot(inst, boss, add)
         if boss.fdj then
             boss.altName = boss.altName or {}
@@ -493,6 +572,10 @@ function J.Items(inst, boss)
         local c = inst.learnedKey and Insts()[inst.learnedKey]
         local b = c and boss.learnedKey and c.bosses[boss.learnedKey]
         if b then for id in pairs(b.items) do add(id) end end
+        -- lo que QuestieDB sabe que suelta este PNJ (si su índice ya está hecho)
+        if boss.npc and BT.Questie and BT.Questie.NpcLoot then
+            for _, id in ipairs(BT.Questie.NpcLoot(boss.npc)) do add(id) end
+        end
     end
     table.sort(ids)
     return ids
@@ -575,17 +658,24 @@ function J.SourceFor(inst, boss, id)
         local q = Quests()[boss.questKey]
         return { t = "quest", q = boss.questKey, d = boss.name, map = q and q.map, b = boss.zone or "" }
     end
+    local def = inst.def
+    -- la mazmorra se guarda por su areaID (y ala) para mostrarse en el idioma de cada uno
+    local area, wing = def and def.area, def and def.wing
     if boss.questOf then
         return { t = "quest", q = boss.questIdOf and boss.questIdOf[id], d = boss.questOf[id] or "",
-            inst = inst.learnedKey, fdj = inst.fdjKey, b = inst.name }
+            inst = inst.learnedKey, fdj = inst.fdjKey, area = area, wing = wing, b = inst.name }
     end
     local src = { t = inst.raid and "raid" or "dungeon", d = inst.name, b = "",
-        inst = inst.learnedKey, fdj = inst.fdjKey }
-    if boss.learnedKey and boss.learnedKey ~= OTHER then
+        inst = inst.learnedKey, fdj = inst.fdjKey, area = area, wing = wing }
+    if boss.trash or boss.learnedKey == OTHER then
+        return src
+    elseif boss.npc then
+        src.boss, src.b = "n" .. boss.npc, boss.name
+    elseif boss.learnedKey then
         src.boss, src.b = boss.learnedKey, boss.name
     elseif boss.fdj then
         src.fdjBoss, src.b = boss.fdj.name, boss.name
-    elseif boss.learnedKey ~= OTHER then
+    else
         src.b = boss.name
     end
     return src
