@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: |cffffd100Forever BiS Wishlist|r
 ## Notes: Your BiS list by sets: paperdoll, tooltip markers, a popup when it drops and tracking of where to get what you are missing.
-## Version: 0.12.0
+## Version: 0.12.1
 ## IconTexture: Interface\AddOns\ForeverBisWishlist\Media\icon
 ## AddonCompartmentFunc: BisTome_Toggle
 ## Author: NestorManeiro
