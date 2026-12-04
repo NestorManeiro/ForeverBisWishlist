@@ -1,0 +1,8 @@
+package-as: ForeverBisWishlistPkg
+
+move-folders:
+  ForeverBisWishlistPkg/ForeverBisWishlist: ForeverBisWishlist
+
+ignore:
+  - README.md
+  - .gitignore

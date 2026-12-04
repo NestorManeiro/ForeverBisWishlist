@@ -70,6 +70,49 @@ local function Setup()
     end
 end
 
+-- Ventana del vendedor: una estrella en los objetos que son tu BiS (y un cuadrado azul en las alternativas)
+-- y que aún no tienes.
+local MARK_BIS = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
+local MARK_ALT = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_6"
+
+local function MarkMerchant()
+    local perPage = MERCHANT_ITEMS_PER_PAGE or 10
+    local page = (MerchantFrame and MerchantFrame.page) or 1
+    for i = 1, perPage do
+        local btn = _G["MerchantItem" .. i .. "ItemButton"]
+        if btn then
+            local mark = btn.__btMark
+            if not mark then
+                mark = btn:CreateTexture(nil, "OVERLAY", nil, 7)
+                mark:SetSize(20, 20)
+                mark:SetPoint("TOPLEFT", btn, "TOPLEFT", -6, 6)
+                btn.__btMark = mark
+            end
+            local tex
+            if BT.db and BT.db.opts.tooltip then
+                local index = (page - 1) * perPage + i
+                local link = GetMerchantItemLink and GetMerchantItemLink(index)
+                local id = link and tonumber(link:match("item:(%d+)"))
+                if id then
+                    for _, h in ipairs(BT.FindItem(id)) do
+                        if not BT.OwnedWhere(h.entry) then
+                            tex = (h.rank == 1) and MARK_BIS or MARK_ALT
+                            if h.rank == 1 then break end
+                        end
+                    end
+                end
+            end
+            mark:SetTexture(tex)
+            mark:SetShown(tex ~= nil)
+        end
+    end
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
-f:SetScript("OnEvent", function() Setup() end)
+f:SetScript("OnEvent", function()
+    Setup()
+    if hooksecurefunc and _G.MerchantFrame_UpdateMerchantInfo then
+        hooksecurefunc("MerchantFrame_UpdateMerchantInfo", function() pcall(MarkMerchant) end)
+    end
+end)

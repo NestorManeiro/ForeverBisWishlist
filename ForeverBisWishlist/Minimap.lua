@@ -49,6 +49,7 @@ end
 local function Entries()
     return {
         { "Open Forever BiS Wishlist", function() BT.UI.Toggle() end },
+        { "Post my dungeon BiS in group chat", function() BT.ShareHere() end },
         { "Test the drop alert", function() BT.TestPopup() end },
         { "Rescan bags and gear", function() BT.Rescan() end },
         { "Journal status", function() BT.Print((BT.StatusText():gsub("\n", " · "))) end },

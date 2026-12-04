@@ -118,7 +118,7 @@ local function ShowNow(d)
     p.slot = d.slot
     p.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
     p.iconFrame:SetBackdropBorderColor(BT.QColor(quality))
-    p.title:SetText(d.roll and "Roll for your BiS!" or "Your BiS dropped!")
+    p.title:SetText(d.title or (d.roll and "Roll for your BiS!" or "Your BiS dropped!"))
     local r, g, b = BT.QColor(quality)
     p.item:SetText(name or ("item:" .. d.id))
     p.item:SetTextColor(r, g, b)
@@ -212,6 +212,7 @@ local function Alert(id, extra)
     recent[id] = now
     local d = { id = id, slot = h.slot, hit = h }
     d.roll = extra and extra.roll
+    d.title = extra and extra.title
     d.sub = Describe(d, extra and extra.boss)
     BT.ShowDrop(d)
 end
@@ -237,15 +238,59 @@ local function OnRoll(rollID)
     if id then Alert(id, { roll = true }) end
 end
 
+-- Todo lo que recibes (subasta, correo, intercambio, misión, fabricación, tiradas ganadas) sale en el chat.
+local SELF_MSGS = { "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_CREATED_SELF", "LOOT_ITEM_SELF_MULTIPLE",
+    "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_CREATED_SELF_MULTIPLE" }
+
+-- Mensaje propio: por el GUID del jugador, o (si el motor lo oculta) por el comienzo del texto del juego.
+local function IsOwnMessage(text, guid)
+    if guid then return guid == UnitGUID("player") end
+    for _, g in ipairs(SELF_MSGS) do
+        local fmt = _G[g]
+        local prefix = type(fmt) == "string" and fmt:match("^(.-)%%")
+        if prefix and prefix ~= "" and text:sub(1, #prefix) == prefix then return true end
+    end
+end
+
+local function OnReceive(text, guid)
+    if not BT.db then return end
+    text, guid = BT.Plain(text), BT.Plain(guid)
+    if type(text) ~= "string" or not IsOwnMessage(text, guid) then return end
+    local id = tonumber(text:match("item:(%d+)"))
+    if id and #BT.FindItem(id) > 0 then Alert(id, { title = "You got your BiS!" }) end
+end
+
+-- Opción "Post my BiS in group chat when I enter a dungeon": una vez por entrada (un /reload no repite).
+local function AutoShare()
+    if not BT.db then return end
+    local _, itype, _, _, _, _, _, instanceID = GetInstanceInfo()
+    if itype ~= "party" and itype ~= "raid" then
+        BT.db.lastShared = nil
+        return
+    end
+    if not BT.db.opts.autoShare or BT.db.lastShared == instanceID then return end
+    BT.After(6, function()
+        if BT.db.lastShared == instanceID then return end
+        BT.db.lastShared = instanceID
+        BT.ShareHere(true)
+    end)
+end
+
 local f = CreateFrame("Frame")
 local function Reg(name) pcall(f.RegisterEvent, f, name) end
+Reg("PLAYER_ENTERING_WORLD")
 Reg("LOOT_OPENED")
 Reg("START_LOOT_ROLL")
-f:SetScript("OnEvent", function(_, event, arg1)
-    if event == "LOOT_OPENED" then
+Reg("CHAT_MSG_LOOT")
+f:SetScript("OnEvent", function(_, event, arg1, _, _, _, _, _, _, _, _, _, _, arg12)
+    if event == "PLAYER_ENTERING_WORLD" then
+        AutoShare()
+    elseif event == "LOOT_OPENED" then
         OnLoot()
     elseif event == "START_LOOT_ROLL" then
         OnRoll(arg1)
+    elseif event == "CHAT_MSG_LOOT" then
+        OnReceive(arg1, arg12)
     end
 end)
 

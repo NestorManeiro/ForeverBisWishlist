@@ -12,6 +12,8 @@ Forever BiS Wishlist is free software under the **GNU General Public License v3.
 its item IDs and names from **[QuestieDB / Questie](https://github.com/Questie/Questie)** (GPL-3.0); the slot of each item is
 derived from its name.
 
+`ForeverBisWishlist/Data/VendorCosts.lua` holds the prices of the Pix Xizzix vendor, read in game with the vendor window open.
+
 NorgannonDB credits the following sources, and those credits are reproduced here:
 
 | Source | What | License |

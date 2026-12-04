@@ -1,17 +1,18 @@
 ## Interface: 16001
 ## Title: |cffffd100Forever BiS Wishlist|r
 ## Notes: Your BiS list by sets: paperdoll, tooltip markers, a popup when it drops and tracking of where to get what you are missing.
-## Version: 0.11.5
+## Version: 0.12.0
 ## IconTexture: Interface\AddOns\ForeverBisWishlist\Media\icon
 ## AddonCompartmentFunc: BisTome_Toggle
 ## Author: NestorManeiro
 ## X-License: GPL-3.0
 ## X-Website: https://github.com/NestorManeiro/ForeverBisWishlist
-## OptionalDeps: ForeverDungeonJournal, QuestieDB
+## OptionalDeps: ForeverDungeonJournal, QuestieDB, Auctionator
 ## SavedVariables: BisTomeDB
 
 Core.lua
 Data\Sources.lua
+Data\VendorCosts.lua
 Data\Preload.lua
 Data\Instances.lua
 Data\Enchants.lua

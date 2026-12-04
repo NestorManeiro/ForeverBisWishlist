@@ -966,6 +966,13 @@ local function ReagentText(e)
 end
 UI.ReagentText = ReagentText
 
+-- "~12g 40s" con precios de Auctionator ("+" si a algún material le falta precio); "" sin Auctionator.
+local function CostText(spell)
+    local cost, missing = BT.EnchantCost(spell)
+    if not cost or (cost == 0 and missing > 0) then return "" end
+    return "~" .. BT.Money(cost) .. (missing > 0 and "+" or "")
+end
+
 local function MakeEnchantCard(i)
     local c = CreateFrame("Frame", nil, ev, TMPL)
     c:SetHeight(48)
@@ -1087,10 +1094,12 @@ RefreshEnchantView = function()
             c.rank:SetText(i == 1 and (BT.STAR .. " " .. C("gold", "BiS")) or C("alt", "#" .. i))
             if spell < 0 then
                 c.name:SetText(ItemLabel(-spell, BT.EnchantName(spell)))
-                c.reag:SetText(C("grey", "Item that enchants this slot"))
+                local cost = CostText(spell)
+                c.reag:SetText((cost ~= "" and (C("gold", cost) .. " · ") or "") .. C("grey", "Item that enchants this slot"))
             else
                 c.name:SetText(BT.EnchantName(spell))
-                c.reag:SetText(ReagentText(BT.EnchantInfo(spell)))
+                local cost = CostText(spell)
+                c.reag:SetText((cost ~= "" and (C("gold", cost) .. " · ") or "") .. ReagentText(BT.EnchantInfo(spell)))
             end
             c.applied:SetShown(i == 1)
             c.applied:SetChecked(BT.EnchantApplied(selected) and true or false)
@@ -1115,9 +1124,11 @@ RefreshEnchantView = function()
             local r
             if e.item then
                 local _, _, _, icon = BT.ItemInfo(e.item)
-                r = w.row(30, ItemLabel(e.item, e.fallback), mark or C("grey", "Item"), onClick, e.item, icon or QUESTION, 6)
+                local cost = CostText(e.key)
+                r = w.row(30, ItemLabel(e.item, e.fallback), mark or C("grey", cost ~= "" and cost or "Item"), onClick, e.item, icon or QUESTION, 6)
             else
-                r = w.row(26, C("good", e.name), mark or C("grey", "Skill " .. e.skill), onClick, nil, nil, 8)
+                local cost = CostText(e.key)
+                r = w.row(26, C("good", e.name) .. (cost ~= "" and (" " .. C("grey", "· " .. cost)) or ""), mark or C("grey", "Skill " .. e.skill), onClick, nil, nil, 8)
                 r.spellID = e.key
             end
             r.arrow:Hide()
@@ -1380,7 +1391,8 @@ function UI.RefreshProgress()
         if rec.boss then txt = txt .. " " .. C("grey", "· " .. rec.boss) end
         local where = rec.where and (" " .. C("good", BT.OWNED_TXT[rec.where])) or ""
         local _, _, _, icon = BT.ItemInfo(rec.id)
-        w.row(30, txt, BT.SLOT[rec.slot].name .. where, function(btn)
+        local costText = rec.cost and (" " .. C("gold", "· " .. BT.CostText(rec.cost))) or ""
+        w.row(30, txt, BT.SLOT[rec.slot].name .. where .. costText, function(btn)
             if btn == "RightButton" then
                 Preview(rec.id)
             elseif IsModifiedClick and IsModifiedClick("CHATLINK") then
@@ -1392,6 +1404,16 @@ function UI.RefreshProgress()
         end, rec.id, icon or QUESTION, indent)
     end
 
+    if #res.totals > 0 then
+        w.header("To buy — what you have / what you need")
+        for _, tt in ipairs(res.totals) do
+            local need = tt.gold and BT.Money(tt.need) or tt.need
+            local have = tt.have and (tt.gold and BT.Money(tt.have) or tt.have) or "?"
+            local color = (tt.have and tt.have >= tt.need) and "good" or "alt"
+            w.row(24, tt.label, C(color, have) .. " / " .. C("gold", need), nil, nil, nil, 8)
+        end
+        w.y = w.y + 6
+    end
     for _, g in ipairs(res.groups) do
         local t = BT.SourceType(g.key)
         w.header((t and t.label or "No source") .. " — " .. g.count)
@@ -1418,7 +1440,7 @@ function UI.RefreshProgress()
         w.header("Enchants to apply — " .. #ench)
         for _, e in ipairs(ench) do
             local label = e.spell < 0 and ItemLabel(-e.spell)
-                or (C("good", BT.EnchantName(e.spell)) .. " " .. C("grey", "· " .. ReagentText(BT.EnchantInfo(e.spell))))
+                or (C("good", BT.EnchantName(e.spell)) .. " " .. C("grey", "· " .. (CostText(e.spell) ~= "" and (CostText(e.spell) .. " · ") or "") .. ReagentText(BT.EnchantInfo(e.spell))))
             local r = w.row(30, label, BT.SLOT[e.slot].name, function()
                     UI.enchMode = true
                     UI.SetTab("slot")
@@ -1465,6 +1487,10 @@ local function BuildProgressTab(parent)
         BT.db.opts.progressAlts = self:GetChecked() and true or false
         UI.RefreshAll()
     end)
+
+    pr.share = RedButton(pr, 150, 22, "Share this dungeon")
+    pr.share:SetPoint("TOPRIGHT", 0, -46)
+    pr.share:SetScript("OnClick", BT.ShareHere)
 
     pchild = ScrollList(pr, "BisTomeProgressScroll", -78)
 end
@@ -1712,6 +1738,7 @@ local function BuildOptions(parent)
         { "alertAlts", "Also alert for alternatives" },
         { "alertOwned", "Alert even if I already have it" },
         { "tooltip", "Mark your BiS in tooltips" },
+        { "autoShare", "Post my BiS in group chat when I enter a dungeon" },
         { "minimapShow", "Minimap button" },
     }
     for i, o in ipairs(list) do
@@ -1725,7 +1752,7 @@ local function BuildOptions(parent)
     end
 
     local h2 = Text(op, "GameFontNormalLarge", TITLE)
-    h2:SetPoint("TOPLEFT", 2, -190)
+    h2:SetPoint("TOPLEFT", 2, -216)
     h2:SetText("Tools")
 
     local function actionButton(label, w, x, y, fn)
@@ -1734,17 +1761,17 @@ local function BuildOptions(parent)
         b:SetScript("OnClick", fn)
         return b
     end
-    actionButton("Test the alert", 134, 0, -214, function() if BT.TestPopup then BT.TestPopup() end end)
-    actionButton("Rescan bags", 134, 138, -214, function() BT.Rescan() end)
-    actionButton("Check Journal", 134, 276, -214, function()
+    actionButton("Test the alert", 134, 0, -240, function() if BT.TestPopup then BT.TestPopup() end end)
+    actionButton("Rescan bags", 134, 138, -240, function() BT.Rescan() end)
+    actionButton("Check Journal", 134, 276, -240, function()
         op.status:SetText(BT.Journal.Detect() .. "\n" .. BT.StatusText())
     end)
-    actionButton("Export learned data", 204, 0, -240, function()
+    actionButton("Export learned data", 204, 0, -266, function()
         UI.TextDialog("Export learned data",
             "Copy this text with Ctrl+C and give it to anyone; they import it with \"Import learned data\".",
             BT.Journal.Export(), nil, nil)
     end)
-    actionButton("Import learned data", 204, 206, -240, function()
+    actionButton("Import learned data", 204, 206, -266, function()
         UI.TextDialog("Import learned data",
             "Paste the text you were given here. It is added to what you have; nothing is deleted.",
             "", "Import", function(text)
@@ -1759,7 +1786,7 @@ local function BuildOptions(parent)
     end)
 
     op.status = Text(op, "GameFontNormalSmall")
-    op.status:SetPoint("TOPLEFT", 4, -274)
+    op.status:SetPoint("TOPLEFT", 4, -298)
     op.status:SetWidth(410)
     op.status:SetJustifyH("LEFT")
 
@@ -1769,7 +1796,7 @@ local function BuildOptions(parent)
     help:SetJustifyH("LEFT")
     help:SetText("Shift + drag moves the drop alert. The minimap button can be dragged around "
         .. "the minimap; right-click opens its menu. The bank is recorded the last time you opened it.\n"
-        .. "Commands: /bis · /bis test · /bis scan · /bis probe · /bis minimap")
+        .. "Commands: /bis · /bis test · /bis scan · /bis share · /bis probe · /bis minimap")
 end
 
 local function RefreshOptions()
@@ -1810,6 +1837,7 @@ local function ShowMoreMenu(anchor)
             Confirm("Delete the set \"" .. BT.ActiveSet().name .. "\"?", function() BT.DeleteSet(idx) end)
         end },
         { sep = true },
+        { text = "Post my dungeon BiS in group chat", fn = BT.ShareHere },
         { text = "Share this set...", fn = function()
             UI.TextDialog("Share \"" .. BT.ActiveSet().name .. "\"",
                 "Copy this line (Ctrl+C) and send it to a friend. They paste it in \"Import a shared set...\".",

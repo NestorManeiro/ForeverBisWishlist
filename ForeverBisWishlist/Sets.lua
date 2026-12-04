@@ -83,6 +83,45 @@ function BT.EnchantInfo(spell)
     return enchantBySpell[spell]
 end
 
+-- Precio de un objeto según Auctionator (si está instalado); nil si no hay dato.
+local function AuctionAPI()
+    local api = Auctionator and Auctionator.API and Auctionator.API.v1
+    return api and api.GetAuctionPriceByItemID and api
+end
+
+function BT.HasAuctionator() return AuctionAPI() ~= nil end
+
+function BT.AuctionPrice(id)
+    local api = AuctionAPI()
+    if not api then return nil end
+    local ok, price = pcall(api.GetAuctionPriceByItemID, "ForeverBisWishlist", id)
+    return ok and type(price) == "number" and price > 0 and price or nil
+end
+
+-- Coste de un encantamiento: suma de sus materiales, o el precio del objeto si es un objeto que encanta.
+-- Devuelve cobre y cuántos materiales no tienen precio (en ese caso el total es parcial).
+function BT.EnchantCost(spell)
+    if not AuctionAPI() then return nil end
+    if spell < 0 then
+        local p = BT.AuctionPrice(-spell)
+        return p or 0, p and 0 or 1
+    end
+    local info = BT.EnchantInfo(spell)
+    if not info or not info.reagents then return nil end
+    local total, missing = 0, 0
+    for _, r in ipairs(info.reagents) do
+        local p = BT.AuctionPrice(r[1])
+        if p then total = total + p * r[2] else missing = missing + 1 end
+    end
+    return total, missing
+end
+
+function BT.Money(copper)
+    local g, s = math.floor(copper / 10000), math.floor(copper / 100) % 100
+    if g > 0 then return g .. "g " .. s .. "s" end
+    return s .. "s " .. (copper % 100) .. "c"
+end
+
 -- Nombre del encantamiento en el idioma del juego (por su hechizo); si no, el de los datos.
 function BT.EnchantName(spell)
     if spell < 0 then
@@ -551,6 +590,45 @@ function BT.ResolveSource(entry)
     return nil
 end
 
+-- Pega en el chat del grupo (instancia, banda o grupo) los objetos de tu set que te faltan y caen en la
+-- mazmorra o banda donde estás, como enlaces clicables en mensajes de menos de 255 caracteres.
+function BT.ShareHere(auto)
+    local iname, itype = GetInstanceInfo()
+    if itype ~= "party" and itype ~= "raid" then
+        if not auto then BT.Print("Enter a dungeon or raid to share your items from it.") end
+        return
+    end
+    local channel = (IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)) and "INSTANCE_CHAT"
+        or (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY") or nil
+    if not channel then
+        if not auto then BT.Print("Join a group to share your items from " .. iname .. ".") end
+        return
+    end
+    local links, seen = {}, {}
+    for _, s in ipairs(BT.SLOTS) do
+        for _, e in ipairs(BT.ActiveSet().slots[s.id] or {}) do
+            if not seen[e.id] and not BT.OwnedWhere(e) then
+                local src = BT.ResolveSource(e)
+                local d = src and (src.t == "dungeon" or src.t == "raid") and src.d or ""
+                if d ~= "" and (d == iname or d:find(iname, 1, true) or iname:find(d, 1, true)) then
+                    seen[e.id] = true
+                    local _, link = BT.ItemInfo(e.id)
+                    if link then links[#links + 1] = link end
+                end
+            end
+        end
+    end
+    if #links == 0 then
+        if not auto then BT.Print("None of the items you still need drop in " .. iname .. ".") end
+        return
+    end
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    local cur = "ForeverBisWishlist: my BiS from " .. iname .. ":"
+    for _, l in ipairs(links) do
+        if #cur + #l + 1 > 240 then send(cur, channel); cur = l else cur = cur .. " " .. l end
+    end
+    send(cur, channel)
+end
 
 ------------------------------------------------------------------------
 -- Progreso del set activo
@@ -632,5 +710,67 @@ function BT.BuildProgress(includeAlts)
         end
     end
     if byKey.none then res.groups[#res.groups + 1] = byKey.none end
+
+    -- Lo que cuesta comprar lo que te falta (precio de vendedor aprendido al abrirlo): por moneda, lo que
+    -- necesitas y lo que tienes.
+    local totals, order = {}, {}
+    for _, g in ipairs(res.groups) do
+        for _, p in ipairs(g.places) do
+            for _, rec in ipairs(p.items) do
+                local cost = BT.ItemCost(rec.id)
+                if cost then
+                    rec.cost = cost
+                    for _, l in ipairs(BT.CostLines(cost)) do
+                        local tt = totals[l.key]
+                        if not tt then
+                            tt = { label = l.label, need = 0, have = l.have, gold = l.gold }
+                            totals[l.key] = tt
+                            order[#order + 1] = tt
+                        end
+                        tt.need = tt.need + l.n
+                    end
+                end
+            end
+        end
+    end
+    res.totals = order
     return res
+end
+
+-- Precio de vendedor de un objeto: lo que has visto tú, o el incluido con el addon.
+function BT.ItemCost(id)
+    return (BT.db.costs and BT.db.costs[id]) or (BT.VENDOR_COSTS and BT.VENDOR_COSTS[id])
+end
+
+-- Partes de un precio de vendedor: { key, label, n, have, gold }. El oro va como "Gold".
+function BT.CostLines(cost)
+    local out = {}
+    if cost.g and cost.g > 0 then
+        out[#out + 1] = { key = "gold", label = "Gold", n = cost.g, have = GetMoney and GetMoney() or nil, gold = true }
+    end
+    for _, c in ipairs(cost.c or {}) do
+        local kind, id, n, name = c[1], c[2], c[3], c[4]
+        local label, have = name, nil
+        if kind == "c" and C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then
+            local ok, info = pcall(C_CurrencyInfo.GetCurrencyInfo, id)
+            if ok and type(info) == "table" then
+                label = BT.Plain(info.name) or label
+                have = BT.Plain(info.quantity)
+            end
+        elseif kind == "i" then
+            label = BT.ItemInfo(id) or label
+            have = BT.OwnedCount(id)
+        end
+        out[#out + 1] = { key = kind .. (id or name or "?"), label = label or "?", n = n, have = have }
+    end
+    return out
+end
+
+-- "250 Undermine Reals", "12g 40s + 3 Badge"
+function BT.CostText(cost)
+    local parts = {}
+    for _, l in ipairs(BT.CostLines(cost)) do
+        parts[#parts + 1] = l.gold and BT.Money(l.n) or (l.n .. " " .. l.label)
+    end
+    return table.concat(parts, " + ")
 end

@@ -955,7 +955,43 @@ function J.ScanTradeSkill()
     BT.Notify("items")
 end
 
--- Lo que vende el vendedor abierto: "Vendedor", con su PNJ y zona.
+-- Precio de un objeto del vendedor abierto: oro y/o monedas u objetos (ficha, divisa...).
+local function MerchantCost(i)
+    local cost = {}
+    local price, curID
+    local mf = C_MerchantFrame and C_MerchantFrame.GetItemInfo and C_MerchantFrame.GetItemInfo(i)
+    if type(mf) == "table" then
+        price, curID = BT.Plain(mf.price), BT.Plain(mf.currencyID)
+    elseif GetMerchantItemInfo then
+        local _, _, p, _, _, _, _, _, cid = GetMerchantItemInfo(i)
+        price, curID = BT.Plain(p), BT.Plain(cid)
+    end
+    if type(price) == "number" and price > 0 then cost.g = price end
+    local n = GetMerchantItemCostInfo and BT.Plain(GetMerchantItemCostInfo(i)) or 0
+    for j = 1, (type(n) == "number" and n or 0) do
+        local _, value, link, name = GetMerchantItemCostItem(i, j)
+        value, link, name = BT.Plain(value), BT.Plain(link), BT.Plain(name)
+        if type(value) == "number" and value > 0 then
+            cost.c = cost.c or {}
+            local cur = type(link) == "string" and link:match("currency:(%d+)")
+            local item = type(link) == "string" and link:match("item:(%d+)")
+            name = type(name) == "string" and name or nil
+            if cur then
+                cost.c[#cost.c + 1] = { "c", tonumber(cur), value, name }
+            elseif item then
+                cost.c[#cost.c + 1] = { "i", tonumber(item), value, name }
+            elseif type(curID) == "number" and n == 1 then
+                cost.c[#cost.c + 1] = { "c", curID, value, name }
+            elseif name then
+                cost.c[#cost.c + 1] = { "n", nil, value, name }
+            end
+        end
+    end
+    if cost.g or cost.c then return cost end
+end
+
+-- Lo que vende el vendedor abierto: "Vendedor", con su PNJ y zona, y lo que cuesta.
+-- Los objetos del vendedor llegan poco a poco, así que se repite al actualizarse la ventana.
 function J.ScanMerchant()
     if not BT.db or not GetMerchantNumItems or not GetMerchantItemLink then return end
     local name = BT.Plain(UnitName("npc")) or ""
@@ -966,11 +1002,36 @@ function J.ScanMerchant()
         local id = LinkID(GetMerchantItemLink(i))
         if id and Equippable(id) then
             J.Learn(id, { t = "vendor", npc = npc, d = name, map = map, b = zone })
+            local cost = MerchantCost(i)
+            if cost then
+                BT.db.costs = BT.db.costs or {}
+                BT.db.costs[id] = cost
+            end
         end
     end
     BT.Notify("items")
 end
 
+-- /bis vendor: qué devuelve el juego para el primer objeto del vendedor abierto (para depurar precios).
+function J.VendorProbe()
+    if not (MerchantFrame and MerchantFrame:IsShown()) then BT.Print("Open a vendor first.") return end
+    local mf = C_MerchantFrame and C_MerchantFrame.GetItemInfo and C_MerchantFrame.GetItemInfo(1)
+    local parts = { "items=" .. tostring(GetMerchantNumItems and GetMerchantNumItems()) }
+    if type(mf) == "table" then
+        for k, v in pairs(mf) do parts[#parts + 1] = k .. "=" .. tostring(BT.Plain(v)) end
+    else
+        parts[#parts + 1] = "C_MerchantFrame.GetItemInfo=" .. type(mf)
+    end
+    local n = GetMerchantItemCostInfo and BT.Plain(GetMerchantItemCostInfo(1))
+    parts[#parts + 1] = "costItems=" .. tostring(n)
+    if type(n) == "number" and n > 0 then
+        local tex, value, link, name = GetMerchantItemCostItem(1, 1)
+        parts[#parts + 1] = "cost1=" .. tostring(BT.Plain(value)) .. " link=" .. tostring(BT.Plain(link)) .. " name=" .. tostring(BT.Plain(name))
+    end
+    local c = BT.db.costs and BT.db.costs[LinkID(GetMerchantItemLink(1)) or 0]
+    parts[#parts + 1] = "stored=" .. (c and BT.CostText(c) or "no")
+    BT.Print(table.concat(parts, " · "))
+end
 -- Subasta: solo se anota si el objeto está en alguno de tus sets (para no llenar los datos guardados).
 local function SeenInAH(id)
     if id and #BT.FindItem(id) > 0 then
@@ -1018,6 +1079,7 @@ Reg("ENCOUNTER_END")
 Reg("TRADE_SKILL_SHOW")
 Reg("TRADE_SKILL_LIST_UPDATE")
 Reg("MERCHANT_SHOW")
+Reg("MERCHANT_UPDATE")
 Reg("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 Reg("ITEM_SEARCH_RESULTS_UPDATED")
 Reg("AUCTION_ITEM_LIST_UPDATE")
@@ -1068,8 +1130,9 @@ ev:SetScript("OnEvent", function(_, event, ...)
             tradePending = false
             J.ScanTradeSkill()
         end)
-    elseif event == "MERCHANT_SHOW" then
+    elseif event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
         J.ScanMerchant()
+        if event == "MERCHANT_SHOW" then BT.After(1.5, function() if MerchantFrame and MerchantFrame:IsShown() then J.ScanMerchant() end end) end
     elseif event:find("^AUCTION") or event == "ITEM_SEARCH_RESULTS_UPDATED" then
         J.ScanAuctions(event, ...)
     else

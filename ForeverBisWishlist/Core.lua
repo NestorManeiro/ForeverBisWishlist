@@ -188,6 +188,7 @@ local DEFAULTS = {
     sound = true,
     alertAlts = false,
     alertOwned = false,
+    autoShare = false,
     tooltip = true,
     progressAlts = false,
     journalOnlySlot = true,
@@ -334,6 +335,8 @@ function BT.StatusText()
         .. "\nLearned so far: " .. ni .. " dungeons/raids and " .. nq .. " quests."
         .. (BT.Catalog and ("\n" .. BT.Catalog.GameSourceReport()) or "")
         .. (BT.Questie and ("\n" .. BT.Questie.Report()) or "")
+        .. "\nAuctionator (needed for enchant prices): "
+        .. (BT.HasAuctionator and BT.HasAuctionator() and "|cff40ff40installed|r" or "|cffff6060not found|r")
 end
 
 -- Avisos de migración desde la versión que se llamaba BisTome.
@@ -445,12 +448,16 @@ SlashCmdList["BISTOME"] = function(msg)
         if BT.TestPopup then BT.TestPopup() end
     elseif msg == "probe" then
         BT.Print((BT.StatusText():gsub("\n", " · ")))
+    elseif msg == "vendor" then
+        BT.Journal.VendorProbe()
+    elseif msg == "share" then
+        BT.ShareHere()
     elseif msg == "scan" then
         BT.Rescan()
     elseif msg == "minimap" then
         if BT.Minimap then BT.Minimap.Toggle() end
     else
-        BT.Print("Commands: /bis (open) · /bis test · /bis scan · /bis probe · /bis minimap (show/hide the button). "
+        BT.Print("Commands: /bis (open) · /bis test · /bis scan · /bis share (your items from this dungeon, to the group) · /bis probe · /bis minimap (show/hide the button). "
             .. "All of this is also in the Options tab.")
     end
 end
