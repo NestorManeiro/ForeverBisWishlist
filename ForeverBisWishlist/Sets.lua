@@ -623,7 +623,7 @@ function BT.ShareHere(auto)
         return
     end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    local cur = "ForeverBisWishlist: my BiS from " .. iname .. ":"
+    local cur = "Forever BiS Wishlist: my BiS from " .. iname .. ":"
     for _, l in ipairs(links) do
         if #cur + #l + 1 > 240 then send(cur, channel); cur = l else cur = cur .. " " .. l end
     end
