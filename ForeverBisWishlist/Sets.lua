@@ -389,7 +389,7 @@ function BT.DeleteSet(i)
     local sets = BT.char.sets
     if #sets <= 1 or not sets[i] then return false end
     table.remove(sets, i)
-    if BT.char.active > #sets then BT.char.active = #sets end
+    if BT.char.active > i or BT.char.active > #sets then BT.char.active = BT.char.active - 1 end
     BT.Notify("data")
     return true
 end

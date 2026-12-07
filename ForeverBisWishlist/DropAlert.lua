@@ -245,7 +245,7 @@ local SELF_MSGS = { "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_CREATE
 
 -- Mensaje propio: por el GUID del jugador, o (si el motor lo oculta) por el comienzo del texto del juego.
 local function IsOwnMessage(text, guid)
-    if guid then return guid == UnitGUID("player") end
+    if guid and guid ~= "" then return guid == UnitGUID("player") end
     for _, g in ipairs(SELF_MSGS) do
         local fmt = _G[g]
         local prefix = type(fmt) == "string" and fmt:match("^(.-)%%")

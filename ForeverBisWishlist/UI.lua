@@ -161,7 +161,8 @@ end
 
 local function LinkInChat(id)
     local _, link = BT.ItemInfo(id)
-    if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+    local insert = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
+    if link and insert then insert(link) end
 end
 
 ------------------------------------------------------------------------
@@ -1426,7 +1427,7 @@ function UI.RefreshProgress()
         w.y = w.y + 6
     end
     if #res.owned > 0 then
-        w.header("Obtained — " .. #res.owned, { 0.1, 0.4, 0.1 })
+        w.header("Obtained — " .. #res.owned, { 0.3, 0.9, 0.3 })
         for _, rec in ipairs(res.owned) do itemRow(rec, 8) end
     end
     local set = BT.ActiveSet()
