@@ -448,8 +448,6 @@ SlashCmdList["BISTOME"] = function(msg)
         if BT.TestPopup then BT.TestPopup() end
     elseif msg == "probe" then
         BT.Print((BT.StatusText():gsub("\n", " · ")))
-    elseif msg == "vendor" then
-        BT.Journal.VendorProbe()
     elseif msg == "share" then
         BT.ShareHere()
     elseif msg == "scan" then

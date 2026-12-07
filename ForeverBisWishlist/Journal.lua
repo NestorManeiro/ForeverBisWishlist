@@ -1012,26 +1012,6 @@ function J.ScanMerchant()
     BT.Notify("items")
 end
 
--- /bis vendor: qué devuelve el juego para el primer objeto del vendedor abierto (para depurar precios).
-function J.VendorProbe()
-    if not (MerchantFrame and MerchantFrame:IsShown()) then BT.Print("Open a vendor first.") return end
-    local mf = C_MerchantFrame and C_MerchantFrame.GetItemInfo and C_MerchantFrame.GetItemInfo(1)
-    local parts = { "items=" .. tostring(GetMerchantNumItems and GetMerchantNumItems()) }
-    if type(mf) == "table" then
-        for k, v in pairs(mf) do parts[#parts + 1] = k .. "=" .. tostring(BT.Plain(v)) end
-    else
-        parts[#parts + 1] = "C_MerchantFrame.GetItemInfo=" .. type(mf)
-    end
-    local n = GetMerchantItemCostInfo and BT.Plain(GetMerchantItemCostInfo(1))
-    parts[#parts + 1] = "costItems=" .. tostring(n)
-    if type(n) == "number" and n > 0 then
-        local tex, value, link, name = GetMerchantItemCostItem(1, 1)
-        parts[#parts + 1] = "cost1=" .. tostring(BT.Plain(value)) .. " link=" .. tostring(BT.Plain(link)) .. " name=" .. tostring(BT.Plain(name))
-    end
-    local c = BT.db.costs and BT.db.costs[LinkID(GetMerchantItemLink(1)) or 0]
-    parts[#parts + 1] = "stored=" .. (c and BT.CostText(c) or "no")
-    BT.Print(table.concat(parts, " · "))
-end
 -- Subasta: solo se anota si el objeto está en alguno de tus sets (para no llenar los datos guardados).
 local function SeenInAH(id)
     if id and #BT.FindItem(id) > 0 then
@@ -1107,6 +1087,16 @@ end
 
 local tradePending = false
 
+local merchantPending = false
+local function ScanMerchantSoon(delay)
+    if merchantPending then return end
+    merchantPending = true
+    BT.After(delay, function()
+        merchantPending = false
+        if not MerchantFrame or MerchantFrame:IsShown() then J.ScanMerchant() end
+    end)
+end
+
 ev:SetScript("OnEvent", function(_, event, ...)
     if event == "EJ_LOOT_DATA_RECEIVED" then
         BT.Notify("items")
@@ -1131,8 +1121,8 @@ ev:SetScript("OnEvent", function(_, event, ...)
             J.ScanTradeSkill()
         end)
     elseif event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
-        J.ScanMerchant()
-        if event == "MERCHANT_SHOW" then BT.After(1.5, function() if MerchantFrame and MerchantFrame:IsShown() then J.ScanMerchant() end end) end
+        if event == "MERCHANT_SHOW" then J.ScanMerchant() end
+        ScanMerchantSoon(event == "MERCHANT_SHOW" and 1.5 or 0.3)
     elseif event:find("^AUCTION") or event == "ITEM_SEARCH_RESULTS_UPDATED" then
         J.ScanAuctions(event, ...)
     else

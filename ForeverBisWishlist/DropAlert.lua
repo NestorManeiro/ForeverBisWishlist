@@ -151,10 +151,11 @@ end
 ------------------------------------------------------------------------
 -- Detectar un BiS tuyo en el botín
 ------------------------------------------------------------------------
-local function Wants(id)
+local function Wants(id, received)
     local opts = BT.db.opts
     for _, h in ipairs(BT.FindItem(id)) do
-        if (h.rank == 1 or opts.alertAlts) and (opts.alertOwned or not BT.OwnedWhere(h.entry)) then
+        local where = BT.OwnedWhere(h.entry)
+        if (h.rank == 1 or opts.alertAlts) and (opts.alertOwned or not where or (received and where == "bags")) then
             return h
         end
     end
@@ -205,7 +206,7 @@ end
 
 local function Alert(id, extra)
     if not BT.db.opts.popup then return end
-    local h = Wants(id)
+    local h = Wants(id, extra and extra.received)
     if not h then return end
     local now = GetTime()
     if recent[id] and now - recent[id] < 20 then return end
@@ -257,21 +258,34 @@ local function OnReceive(text, guid)
     text, guid = BT.Plain(text), BT.Plain(guid)
     if type(text) ~= "string" or not IsOwnMessage(text, guid) then return end
     local id = tonumber(text:match("item:(%d+)"))
-    if id and #BT.FindItem(id) > 0 then Alert(id, { title = "You got your BiS!" }) end
+    if id and #BT.FindItem(id) > 0 then Alert(id, { title = "You got your BiS!", received = true }) end
 end
 
 -- Opción "Post my BiS in group chat when I enter a dungeon": una vez por entrada (un /reload no repite).
+-- Volver a la misma antes de 10 minutos (correr tras morir) no lo repite.
+local function Shared(instanceID)
+    local last = BT.db.lastShared
+    if type(last) ~= "table" or last.id ~= instanceID then return false end
+    if last.left then return time() - last.left < 600 end
+    return time() - last.at < 4 * 3600
+end
+
 local function AutoShare()
     if not BT.db then return end
     local _, itype, _, _, _, _, _, instanceID = GetInstanceInfo()
     if itype ~= "party" and itype ~= "raid" then
-        BT.db.lastShared = nil
+        local last = BT.db.lastShared
+        if type(last) == "table" then last.left = last.left or time() end
         return
     end
-    if not BT.db.opts.autoShare or BT.db.lastShared == instanceID then return end
+    if not BT.db.opts.autoShare then return end
+    if Shared(instanceID) then
+        BT.db.lastShared.left = nil
+        return
+    end
     BT.After(6, function()
-        if BT.db.lastShared == instanceID then return end
-        BT.db.lastShared = instanceID
+        if Shared(instanceID) then return end
+        BT.db.lastShared = { id = instanceID, at = time() }
         BT.ShareHere(true)
     end)
 end

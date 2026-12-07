@@ -1439,8 +1439,9 @@ function UI.RefreshProgress()
         w.y = w.y + 6
         w.header("Enchants to apply — " .. #ench)
         for _, e in ipairs(ench) do
+            local cost = CostText(e.spell)
             local label = e.spell < 0 and ItemLabel(-e.spell)
-                or (C("good", BT.EnchantName(e.spell)) .. " " .. C("grey", "· " .. (CostText(e.spell) ~= "" and (CostText(e.spell) .. " · ") or "") .. ReagentText(BT.EnchantInfo(e.spell))))
+                or (C("good", BT.EnchantName(e.spell)) .. " " .. C("grey", "· " .. (cost ~= "" and (cost .. " · ") or "") .. ReagentText(BT.EnchantInfo(e.spell))))
             local r = w.row(30, label, BT.SLOT[e.slot].name, function()
                     UI.enchMode = true
                     UI.SetTab("slot")
@@ -1490,7 +1491,7 @@ local function BuildProgressTab(parent)
 
     pr.share = RedButton(pr, 150, 22, "Share this dungeon")
     pr.share:SetPoint("TOPRIGHT", 0, -46)
-    pr.share:SetScript("OnClick", BT.ShareHere)
+    pr.share:SetScript("OnClick", function() BT.ShareHere() end)
 
     pchild = ScrollList(pr, "BisTomeProgressScroll", -78)
 end

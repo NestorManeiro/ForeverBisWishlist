@@ -114,5 +114,13 @@ f:SetScript("OnEvent", function()
     Setup()
     if hooksecurefunc and _G.MerchantFrame_UpdateMerchantInfo then
         hooksecurefunc("MerchantFrame_UpdateMerchantInfo", function() pcall(MarkMerchant) end)
+        if _G.MerchantFrame_UpdateBuybackInfo then
+            hooksecurefunc("MerchantFrame_UpdateBuybackInfo", function()
+                for i = 1, (BUYBACK_ITEMS_PER_PAGE or 12) do
+                    local btn = _G["MerchantItem" .. i .. "ItemButton"]
+                    if btn and btn.__btMark then btn.__btMark:Hide() end
+                end
+            end)
+        end
     end
 end)
