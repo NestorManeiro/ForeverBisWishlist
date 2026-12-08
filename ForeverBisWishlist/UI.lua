@@ -1741,11 +1741,13 @@ local function BuildOptions(parent)
         { "alertOwned", "Alert even if I already have it" },
         { "tooltip", "Mark your BiS in tooltips" },
         { "autoShare", "Post my BiS in group chat when I enter a dungeon" },
+        { "autoSell", "Sell grey items at vendors" },
+        { "autoRepair", "Repair my gear at vendors" },
         { "minimapShow", "Minimap button" },
     }
     for i, o in ipairs(list) do
         local c = Check(op, o[2])
-        c:SetPoint("TOPLEFT", 0, -24 - (i - 1) * 26)
+        c:SetPoint("TOPLEFT", 0, -24 - (i - 1) * 22)
         c:SetScript("OnClick", function(self)
             BT.db.opts[o[1]] = self:GetChecked() and true or false
             if o[1] == "minimapShow" and BT.Minimap then BT.Minimap.Update() end
@@ -1754,7 +1756,7 @@ local function BuildOptions(parent)
     end
 
     local h2 = Text(op, "GameFontNormalLarge", TITLE)
-    h2:SetPoint("TOPLEFT", 2, -216)
+    h2:SetPoint("TOPLEFT", 2, -228)
     h2:SetText("Tools")
 
     local function actionButton(label, w, x, y, fn)
@@ -1763,17 +1765,17 @@ local function BuildOptions(parent)
         b:SetScript("OnClick", fn)
         return b
     end
-    actionButton("Test the alert", 134, 0, -240, function() if BT.TestPopup then BT.TestPopup() end end)
-    actionButton("Rescan bags", 134, 138, -240, function() BT.Rescan() end)
-    actionButton("Check Journal", 134, 276, -240, function()
+    actionButton("Test the alert", 134, 0, -250, function() if BT.TestPopup then BT.TestPopup() end end)
+    actionButton("Rescan bags", 134, 138, -250, function() BT.Rescan() end)
+    actionButton("Check Journal", 134, 276, -250, function()
         op.status:SetText(BT.Journal.Detect() .. "\n" .. BT.StatusText())
     end)
-    actionButton("Export learned data", 204, 0, -266, function()
+    actionButton("Export learned data", 204, 0, -276, function()
         UI.TextDialog("Export learned data",
             "Copy this text with Ctrl+C and give it to anyone; they import it with \"Import learned data\".",
             BT.Journal.Export(), nil, nil)
     end)
-    actionButton("Import learned data", 204, 206, -266, function()
+    actionButton("Import learned data", 204, 206, -276, function()
         UI.TextDialog("Import learned data",
             "Paste the text you were given here. It is added to what you have; nothing is deleted.",
             "", "Import", function(text)
@@ -1788,7 +1790,7 @@ local function BuildOptions(parent)
     end)
 
     op.status = Text(op, "GameFontNormalSmall")
-    op.status:SetPoint("TOPLEFT", 4, -298)
+    op.status:SetPoint("TOPLEFT", 4, -308)
     op.status:SetWidth(410)
     op.status:SetJustifyH("LEFT")
 

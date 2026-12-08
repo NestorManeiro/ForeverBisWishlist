@@ -189,6 +189,8 @@ local DEFAULTS = {
     alertAlts = false,
     alertOwned = false,
     autoShare = false,
+    autoRepair = false,
+    autoSell = false,
     tooltip = true,
     progressAlts = false,
     journalOnlySlot = true,
@@ -459,3 +461,45 @@ SlashCmdList["BISTOME"] = function(msg)
             .. "All of this is also in the Options tab.")
     end
 end
+
+------------------------------------------------------------------------
+-- Al abrir un vendedor: vender lo gris y reparar (opciones, desactivadas de serie)
+------------------------------------------------------------------------
+local function SellJunk()
+    local C = C_Container
+    if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo and C.UseContainerItem) then return end
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local count, total = 0, 0
+    for bag = 0, 4 do
+        for slot = 1, (C.GetContainerNumSlots(bag) or 0) do
+            local info = C.GetContainerItemInfo(bag, slot)
+            if info and info.quality == 0 and not info.hasNoValue and not info.isLocked then
+                local price = select(11, getInfo(info.itemID))
+                C.UseContainerItem(bag, slot)
+                count = count + 1
+                total = total + (price or 0) * (info.stackCount or 1)
+            end
+        end
+    end
+    if count > 0 then BT.Print("Sold " .. count .. " junk items for " .. BT.Money(total) .. ".") end
+end
+
+local function Repair()
+    if not (CanMerchantRepair and CanMerchantRepair()) then return end
+    local cost, needed = GetRepairAllCost()
+    if not needed or cost <= 0 then return end
+    if cost > GetMoney() then
+        BT.Print("Not enough money to repair (" .. BT.Money(cost) .. ").")
+        return
+    end
+    RepairAllItems()
+    BT.Print("Gear repaired for " .. BT.Money(cost) .. ".")
+end
+
+local merchant = CreateFrame("Frame")
+pcall(merchant.RegisterEvent, merchant, "MERCHANT_SHOW")
+merchant:SetScript("OnEvent", function()
+    if not BT.db then return end
+    if BT.db.opts.autoSell then SellJunk() end
+    if BT.db.opts.autoRepair then Repair() end
+end)
